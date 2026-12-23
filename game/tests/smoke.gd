@@ -534,6 +534,7 @@ func _run() -> void:
 	await _one_on_one()
 	await _living_streets()
 	await _bumps_and_crashes()
+	await _taking_rides()
 	await _five_a_side()
 
 	print("FAILURES: %d" % failures)
@@ -710,7 +711,7 @@ func _living_streets() -> void:
 	for mover in streets.cars + streets.riders:
 		if (mover.node.position as Vector3).distance_to(car_at[mover.node]) > 8.0:
 			moving += 1
-	_check("cars and riders are out driving (%d of 7)" % moving, moving >= 5)
+	_check("cars and riders are out driving (%d of 12)" % moving, moving >= 8)
 	var walking := 0
 	for i in streets.walkers.size():
 		if (streets.walkers[i].person.root.position as Vector3).distance_to(walker_at[i]) > 2.0:
@@ -925,3 +926,59 @@ func _five_a_side() -> void:
 	await _frames(20)
 	_check("leaving gives you back your own legs", not football.active and player.visible
 		and player.global_position.distance_to(Vector3(-145.0, 0.0, -50.0)) < 1.0)
+
+
+## Taking a car or a motorbike out of the traffic.
+func _taking_rides() -> void:
+	var player: CharacterBody3D = main.player
+	var streets: Node3D = main.streets
+	streets.pause(false)
+	if main.driving:
+		main.toggle_car()
+	var women := 0
+	var men := 0
+	for mover in streets.cars:
+		if mover.driver % 2 == 0:
+			women += 1
+		else:
+			men += 1
+	_check("there are %d cars and %d on two wheels" % [streets.cars.size(), streets.riders.size()],
+		streets.cars.size() == 7 and streets.riders.size() == 5)
+	_check("men and women drive (%d and %d)" % [men, women], women > 0 and men > 0)
+	var z := 75.0
+	for mover in [streets.cars[1], streets.riders[0]]:
+		var two: bool = mover.kind != "car"
+		streets._release(mover)
+		var cruise: float = mover.cruise
+		mover.node.position = Vector3(-7.0, 0, z)
+		mover.node.rotation.y = 0.0
+		mover.speed = 0.0
+		mover.cruise = 0.0
+		var paint: String = mover.spec.paint if two else mover.paint
+		player.global_position = mover.node.position + Vector3(-1.7, 0.2, 0.3)
+		await _frames(10)
+		_check("walking up to %s offers to take it" % ("a motorbike" if two else "a car"), main.controls._jack)
+		var parked: int = main.vehicles.parked.size()
+		var taken: Node = main.car
+		_touch(4, main.controls._car_center(), true)
+		_touch(4, main.controls._car_center(), false)
+		var out: bool = await _until(func() -> bool: return main.car != taken, 60)
+		_check("the driver is put out", out and streets.ejected.size() >= 1)
+		var person: Node3D = streets.ejected[-1].parts.root
+		await _shot("60_taking_%s" % mover.kind)
+		var in_it: bool = await _until(func() -> bool: return main.driving, 150)
+		_check("and you drive off in it", in_it and main.car.spec.paint == paint and main.car.two_wheels() == two)
+		_check("your last one stays where it was", main.vehicles.parked.size() == parked + 1)
+		_check("the traffic gets another far off", (mover.node.position as Vector3).distance_to(main.car.global_position) > 25.0
+			and streets.cars.size() == 7 and streets.riders.size() == 5)
+		if two:
+			_check("with a new rider in the saddle", mover.rider.root.get_parent() == mover.visual and mover.rider.root != person)
+		var from := Vector3(-7.0, 0, z)
+		var up: bool = await _until(func() -> bool:
+			return is_instance_valid(person) and is_zero_approx(person.rotation.x) and person.position.distance_to(from) > 3.0, 300)
+		_check("who gets up and runs off", up)
+		mover.cruise = cruise
+		main.toggle_car()
+		await _frames(10)
+		z += 25.0
+	streets.pause(true)

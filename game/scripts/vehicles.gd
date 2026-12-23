@@ -102,6 +102,26 @@ func park(node: CharacterBody3D) -> void:
 	_rebuild()
 
 
+## Vehicles taken from the traffic and left about do not pile up for ever.
+func trim_stolen(keep: int, from: Vector3) -> void:
+	var left: Array = []
+	for i in parked.size():
+		if parked[i].spec.get("stolen", false):
+			left.append(i)
+	var spare := left.size() - keep
+	var gone: Array = []
+	for i in left:  # the oldest first
+		if gone.size() < spare and (parked[i].pos as Vector3).distance_to(from) > 45.0:
+			gone.append(i)
+	gone.reverse()
+	for i in gone:
+		parked[i].body.collision_layer = 0
+		parked[i].body.queue_free()
+		parked.remove_at(i)
+	if not gone.is_empty():
+		_rebuild()
+
+
 ## Meshes of one vehicle as [material key, mesh, local transform].
 func _parts(spec: Dictionary) -> Array:
 	var dents: Array = spec.get("dents", [])

@@ -73,6 +73,7 @@ var _has_ball := false
 var _strike := ""
 var _score := ""
 var _flash := ""
+var _jack := false  # the vehicle offered has somebody in it
 var _two_wheels := false
 var _help_time := 9.0
 var _font: Font
@@ -119,7 +120,8 @@ func set_view(at: Vector3, heading: float, camera_yaw: float) -> void:
 	_camera_yaw = camera_yaw
 
 
-func set_state(driving: bool, near_car: bool, two_wheels := false) -> void:
+func set_state(driving: bool, near_car: bool, two_wheels := false, jack := false) -> void:
+	_jack = jack
 	_two_wheels = two_wheels
 	_driving = driving
 	_near_car = near_car
@@ -307,7 +309,8 @@ func _draw() -> void:
 	elif _can_talk:
 		_button(_car_center(), "עוד" if _talking else "לדבר", false)
 	elif _driving or _near_car:
-		_button(_car_center(), ("לרדת" if _two_wheels else "צא") if _driving else ("לרכוב" if _two_wheels else "היכנס"), false)
+		_button(_car_center(), ("לרדת" if _two_wheels else "צא") if _driving else
+			("לחטוף" if _jack else ("לרכוב" if _two_wheels else "היכנס")), false)
 
 	_centered("קריית ביאליק 94  ·  Lookdev  ·  FPS %d" % Engine.get_frames_per_second(),
 		Vector2(size.x * 0.5, 28.0), 18)

@@ -34,6 +34,8 @@ var streets: Node3D
 var impacts: Node
 ## The five-a-side match on the pitch.
 var football: Node3D
+var _traffic = null  # the moving vehicle within reach
+var _jack := {}  # while its driver is being pulled out
 var _walk_back := Vector3.ZERO
 var students: Node3D
 var talk: Node
@@ -166,13 +168,25 @@ func _apply_render_scale() -> void:
 	get_viewport().scaling_3d_scale = clampf(800.0 / maxf(short_side, 1.0), 0.5, 1.0)
 
 
-## What the button would get into: -2 nothing, -1 the live vehicle, else a parked one.
+## What the button would get into: -2 nothing, -1 the live vehicle, -3 one in
+## the traffic (`_traffic`), else a parked one.
 func _target() -> int:
+	_traffic = null
+	if not _jack.is_empty():
+		return -2
 	var found: Array = vehicles.nearest(player.global_position)
+	var pick: int = found[0] if found[0] >= 0 else -2
+	var best: float = found[1]
 	var score: float = player.global_position.distance_to(car.global_position) / Vehicles.reach(car.spec)
-	if score < 1.0 and score <= found[1] and vehicles.clear_between(player.global_position, car.global_position):
-		return -1
-	return found[0] if found[0] >= 0 else -2
+	if score < 1.0 and score <= best and vehicles.clear_between(player.global_position, car.global_position):
+		pick = -1
+		best = score
+	if streets:
+		var moving: Array = streets.nearest_takeable(player.global_position)
+		if moving[0] != null and moving[1] < best:
+			_traffic = moving[0]
+			pick = -3
+	return pick
 
 
 func can_enter_car() -> bool:
@@ -356,7 +370,53 @@ func _sees(a: Vector3, b: Vector3) -> bool:
 	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 
+## Pull the driver out of the car or off the motorbike in `mover`. The one you
+## had before stays where it was left.
+func _take_over(mover: Dictionary) -> void:
+	var got: Dictionary = streets.take(mover)
+	var previous := car
+	car = vehicles.spawn(got.spec, got.pos, got.yaw)
+	vehicles.park(previous)
+	vehicles.trim_stolen(6, got.pos)
+	_watch(car)
+	var basis := Basis(Vector3.UP, got.yaw)
+	# The driver sits on the left; the other side if a wall is in the way.
+	var side: Vector3 = -basis.x
+	if not _is_free(got.pos + side * 1.9):
+		side = basis.x
+	streets.eject(got.driver, got.pos, side)
+	var door: Vector3 = got.pos + side * (0.8 if car.two_wheels() else 1.6) + basis.z * 0.9
+	if not _is_free(door):
+		door = got.pos + basis.z * (1.7 if car.two_wheels() else 3.0)
+	player.global_position = Vector3(door.x, player.global_position.y, door.z)
+	player.rotation.y = atan2(-(got.pos.x - door.x), -(got.pos.z - door.z))
+	if talk:
+		talk.stop()
+	_jack = {"t": 0.7}
+
+
+## A moment at the door, then in.
+func _jacking(delta: float) -> void:
+	_jack.t -= delta
+	if _jack.t <= 0.0:
+		_jack = {}
+		_get_in()
+
+
+func _get_in() -> void:
+	if talk:
+		talk.stop()
+	driving = true
+	car.active = true
+	car.fallen = false
+	player.set_enabled(false)
+	camera_rig.yaw = car.rotation.y
+	_radio(true)
+
+
 func toggle_car() -> void:
+	if not _jack.is_empty():
+		return
 	if driving:
 		var right: Vector3 = car.global_transform.basis.x
 		var back: Vector3 = car.global_transform.basis.z
@@ -374,19 +434,15 @@ func toggle_car() -> void:
 				return
 	elif can_enter_car() and not player.is_down():
 		var index := _target()
+		if index == -3:
+			_take_over(_traffic)
+			return
 		if index >= 0:
 			var previous := car
 			car = vehicles.take(index)
 			vehicles.park(previous)
 			_watch(car)
-		if talk:
-			talk.stop()
-		driving = true
-		car.active = true
-		car.fallen = false
-		player.set_enabled(false)
-		camera_rig.yaw = car.rotation.y
-		_radio(true)
+		_get_in()
 
 
 ## The radio lives in the web page (web/radio.js). Each vehicle has its own
@@ -426,7 +482,10 @@ func _physics_process(delta: float) -> void:
 		camera_rig.follow(car, delta, true)
 	else:
 		car.drive(0.0, 0.0, false, delta)
-		player.walk(move, camera_rig.yaw, controls.sprint_held(), delta)
+		if _jack.is_empty():
+			player.walk(move, camera_rig.yaw, controls.sprint_held(), delta)
+		else:
+			_jacking(delta)
 		camera_rig.follow(player, delta, false)
 	if impacts:
 		impacts.update(driving, car, delta)
@@ -437,7 +496,9 @@ func _physics_process(delta: float) -> void:
 		streets.car = car
 	var target := -2 if driving else _target()
 	var two: bool = car.two_wheels() if driving or target == -1 else (target >= 0 and vehicles.parked[target].spec.kind != "car")
-	controls.set_state(driving, target != -2, two)
+	if target == -3:
+		two = _traffic.kind != "car"
+	controls.set_state(driving, target != -2, two, target == -3)
 	_listener = -1 if player.is_down() else _person(target)
 	if game:
 		game.update(player, driving, delta)

@@ -2,7 +2,9 @@ extends Node3D
 ## Things going on in the streets on their own: cars that keep to the right and
 ## give way at junctions, people on motorbikes and bicycles, passers-by who stop
 ## to talk, a cat or two and a dog, and now and then a small happening. All of it
-## lives around the player and is moved on again once left far behind.
+## lives around the player and is moved on again once left far behind. A car or a
+## motorbike can be taken: its driver is put out on the road, gets up and runs
+## off, and the traffic gets a new one somewhere else.
 
 const Character := preload("res://scripts/character.gd")
 const TwoWheelers := preload("res://scripts/two_wheelers.gd")
@@ -11,8 +13,11 @@ const Animals := preload("res://scripts/animals.gd")
 const Geo := preload("res://scripts/geo.gd")
 const Dents := preload("res://scripts/dents.gd")
 
-const CARS := 4
-const RIDERS := 3
+const CARS := 7
+const RIDERS := 5
+const RIDER_KINDS := ["scooter", "bicycle", "big", "scooter", "big"]
+## No more than this many drivers on foot after losing a ride.
+const MOST_OUT := 4
 const WALKERS := 10
 const CATS := 2
 ## Appear at least this far from the player, and leave beyond that far.
@@ -45,6 +50,10 @@ var cars: Array = []
 var riders: Array = []
 var walkers: Array = []
 var animals: Array = []
+## Drivers and riders who have just lost their ride.
+var ejected: Array = []
+var _drivers := 0  # alternates, so that drivers are men and women
+var _taken := 0
 ## The last happening, for the tests.
 var happened := ""
 
@@ -71,7 +80,7 @@ func _ready() -> void:
 	for i in CARS:
 		cars.append(_make_car(CAR_PAINTS[i % CAR_PAINTS.size()]))
 	for i in RIDERS:
-		riders.append(_make_rider(["scooter", "bicycle", "big"][i % 3], i))
+		riders.append(_make_rider(RIDER_KINDS[i % RIDER_KINDS.size()], i))
 	for i in WALKERS:
 		walkers.append(_make_walker(i))
 	for i in CATS:
@@ -238,7 +247,9 @@ func _make_car(paint: String) -> Dictionary:
 	var visual := _car_body(paint)
 	body.add_child(visual)
 	add_child(body)
-	return {"node": body, "visual": visual, "kind": "car", "cruise": _rng.randf_range(6.0, 9.0), "speed": 0.0,
+	_drivers += 1
+	return {"node": body, "visual": visual, "kind": "car", "paint": paint, "driver": _drivers,
+		"cruise": _rng.randf_range(6.0, 9.0), "speed": 0.0,
 		"from": "", "to": "", "target": Vector2.ZERO, "honked": 0.0, "stuck": 0.0, "junction": ""}
 
 
@@ -264,6 +275,18 @@ func _make_rider(kind: String, index: int) -> Dictionary:
 		mi.material_override = mats[key]
 		mi.visibility_range_end = 120.0
 		visual.add_child(mi)
+	visual.add_child(_shadow(0.9, 2.2))
+	add_child(node)
+	var mover := {"node": node, "visual": visual, "rider": {}, "kind": kind, "spec": spec,
+		"cruise": {"scooter": 7.5, "bicycle": 3.8, "big": 9.0}[kind], "speed": 0.0,
+		"from": "", "to": "", "target": Vector2.ZERO, "honked": 0.0, "stuck": 0.0, "junction": "", "phase": 0.0}
+	_seat_rider(mover)
+	return mover
+
+
+## Somebody in the saddle.
+func _seat_rider(mover: Dictionary) -> void:
+	var kind: String = mover.kind
 	var rider := Character.make(students.make_look(), true)
 	Character.set_range(rider, 60.0)
 	var seat := Vector2(0.80, 0.36) if kind == "scooter" else Vector2(0.93, 0.22 if kind == "bicycle" else 0.28)
@@ -272,12 +295,8 @@ func _make_rider(kind: String, index: int) -> Dictionary:
 		Character.sit(rider, 1.45, 1.35, 0.82, 0.45, 0.22)
 	else:
 		Character.sit(rider, 1.22, 1.20, 0.60, 0.70, 0.30)
-	visual.add_child(rider.root)
-	visual.add_child(_shadow(0.9, 2.2))
-	add_child(node)
-	return {"node": node, "visual": visual, "rider": rider, "kind": kind,
-		"cruise": {"scooter": 7.5, "bicycle": 3.8, "big": 9.0}[kind], "speed": 0.0,
-		"from": "", "to": "", "target": Vector2.ZERO, "honked": 0.0, "stuck": 0.0, "junction": "", "phase": 0.0}
+	(mover.visual as Node3D).add_child(rider.root)
+	mover.rider = rider
 
 
 func _respawn_mover(mover: Dictionary) -> void:
@@ -403,6 +422,14 @@ func _drive(mover: Dictionary, delta: float) -> void:
 			elif gap < 8.5:
 				want = 0.0
 	mover.honked -= delta
+	# Somebody on foot right beside the door: hold on a moment.
+	var beside := at.distance_to(_focus())
+	if player.visible and beside < (3.4 if mover.kind == "car" else 2.6) and mover.kind != "bicycle" \
+			and mover.get("waited", 0.0) < 5.0:
+		want = 0.0
+		mover.waited = mover.get("waited", 0.0) + delta
+	elif beside > 6.0:
+		mover.waited = 0.0
 	if _blocked(mover, forward, 3.4 + mover.speed * 0.7):
 		want = 0.0
 		mover.stuck += delta
@@ -663,6 +690,7 @@ func _happen() -> void:
 # ---------------------------------------------------------------- each frame
 
 func _physics_process(delta: float) -> void:
+	_flee(delta)
 	_time += delta
 	var focus := _focus()
 	for mover in cars + riders:
@@ -688,3 +716,101 @@ func _physics_process(delta: float) -> void:
 			_bubbles.erase(bubble)
 		else:
 			bubble.label.position = (bubble.over as Node3D).global_position + Vector3(0, bubble.height, 0)
+
+
+# ---------------------------------------------------------------- taking a ride
+
+## The car or motorbike within reach of someone on foot, as [mover, distance /
+## reach]; [null, 1.0] when there is none. Bicycles are left to their riders.
+func nearest_takeable(from: Vector3) -> Array:
+	var best = null
+	var score := 1.0
+	if not is_physics_processing():
+		return [best, score]
+	for mover in cars + riders:
+		if mover.kind == "bicycle" or mover.get("off", false):
+			continue
+		var node: Node3D = mover.node
+		var gap: float = from.distance_to(node.position) / (3.8 if mover.kind == "car" else 2.4)
+		if gap < score and vehicles.clear_between(from, node.position):
+			best = mover
+			score = gap
+	return [best, score]
+
+
+## Hand over `mover`'s vehicle: what it is, where it stands, and whoever was
+## driving it. The traffic gets another one, far from here.
+func take(mover: Dictionary) -> Dictionary:
+	var node: Node3D = mover.node
+	_taken += 1
+	var got := {"pos": node.position, "yaw": node.rotation.y}
+	if mover.kind == "car":
+		got.spec = {"kind": "car", "paint": mover.paint, "dents": mover.get("dents", []).duplicate(),
+			"damage": mover.get("hurt", 0.0) * 0.5}
+		var driver := Character.make(students.make_look(true, mover.driver), true)
+		Character.set_range(driver, 60.0)
+		add_child(driver.root)
+		got.driver = driver
+		_drivers += 1
+		mover.driver = _drivers
+	else:
+		got.spec = (mover.spec as Dictionary).duplicate()
+		var rider: Dictionary = mover.rider
+		var root: Node3D = rider.root
+		(mover.visual as Node3D).remove_child(root)
+		add_child(root)
+		(mover.visual as Node3D).rotation.z = 0.0
+		got.driver = rider
+		_seat_rider(mover)
+	got.spec.stolen = true
+	got.spec.id = 100 + _taken
+	_respawn_mover(mover)
+	return got
+
+
+## Put `driver` out at `from`, the side of the vehicle away from `side`.
+func eject(driver: Dictionary, from: Vector3, side: Vector3) -> void:
+	var root: Node3D = driver.root
+	root.position = Vector3(from.x + side.x * 0.9, 0.0, from.z + side.z * 0.9)
+	root.rotation = Vector3(0, atan2(side.x, side.z), 0)  # facing what was theirs
+	Character.swing(driver, 0.0, 0.0)
+	ejected.append({"parts": driver, "t": 0.0, "side": side, "way": Vector2.ZERO, "phase": 0.0})
+	while ejected.size() > MOST_OUT:
+		(ejected.pop_front().parts.root as Node3D).queue_free()
+
+
+## Down, up again, and away from there.
+func _flee(delta: float) -> void:
+	for entry in ejected.duplicate():
+		var parts: Dictionary = entry.parts
+		var root: Node3D = parts.root
+		entry.t += delta
+		var t: float = entry.t
+		if t < 1.5:  # a tumble, and straight back up
+			var tip := clampf(t / 0.3, 0.0, 1.0) if t < 0.8 else 1.0 - clampf((t - 0.8) / 0.7, 0.0, 1.0)
+			if t < 0.5:
+				var next := _flat(root) + Vector2(entry.side.x, entry.side.z) * 2.2 * delta
+				if _clear(next):
+					root.position = Vector3(next.x, root.position.y, next.y)
+			root.rotation.x = tip * PI * 0.46  # over backwards
+			root.position.y = tip * 0.16
+			continue
+		root.rotation.x = 0.0
+		root.position.y = 0.0
+		var at := _flat(root)
+		if entry.way == Vector2.ZERO:
+			var away := (at - _focus()).normalized()
+			if away == Vector2.ZERO:
+				away = Vector2(entry.side.x, entry.side.z)
+			entry.way = away.rotated(_rng.randf_range(-0.6, 0.6))
+		var step: Vector2 = entry.way * 4.6 * delta
+		if _clear(at + step * 6.0):
+			root.position += Vector3(step.x, 0, step.y)
+		else:
+			entry.way = (entry.way as Vector2).rotated(PI * 0.5)
+		root.rotation.y = lerp_angle(root.rotation.y, atan2(-entry.way.x, -entry.way.y), 10.0 * delta)
+		entry.phase += 4.6 * delta * 3.0
+		Character.swing(parts, entry.phase, 0.95)
+		if t > 14.0 or _flat(root).distance_to(_focus()) > 45.0:
+			root.queue_free()
+			ejected.erase(entry)
