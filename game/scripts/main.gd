@@ -62,6 +62,7 @@ func _ready() -> void:
 		controls.blocks = world.map_blocks
 		controls.roads = world.map_roads
 		controls.court = world.map_court
+		controls.ovals = world.map_ovals
 		controls.fences = world.map_fences
 		controls.places = world.map_places
 	layer.add_child(controls)

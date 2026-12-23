@@ -8,6 +8,8 @@ var _people: Array = []
 var _walkers: Array = []
 var _ball: MeshInstance3D
 var _players: Array = []
+var _kickers: Array = []
+var _football: MeshInstance3D
 var _time := 0.0
 var _rng := RandomNumberGenerator.new()
 var _shadow_mesh: PlaneMesh
@@ -95,6 +97,41 @@ func build() -> void:
 	_stand(Vector3(42.9, 0, 24.0), Vector3(38, 0, 28), {"shirt": Color(0.42, 0.52, 0.66), "pants": Color(0.10, 0.11, 0.16),
 		"hair": Color(0.35, 0.34, 0.33), "bag": null})
 	_players = [_stand(Vector3(-90, 0, -16), Vector3(-82, 0, -9)), _stand(Vector3(-82, 0, -9), Vector3(-90, 0, -16))]
+	# The football ground: runners on the track, a kick-about and a few on the stands.
+	var lap := []
+	for i in 24:
+		var a := -PI * 0.5 + PI * (i % 12) / 11.0 + (0.0 if i < 12 else PI)
+		var end := 28.5 if i < 12 else -28.5
+		lap.append(Vector3(-130.0 + end + cos(a) * 25.7, 0, -80.0 + sin(a) * 25.7))
+	var first := _people.size()
+	for i in 3:
+		_walk(lap, 3.4 + i * 0.4)
+		_walkers[-1].run = true
+	var kickers := [_stand(Vector3(-139, 0, -84), Vector3(-126, 0, -76)), _stand(Vector3(-126, 0, -76), Vector3(-139, 0, -84))]
+	_stand(Vector3(-163, 0, -80), Vector3(-150, 0, -80))
+	for seat in [[-118.0, 2], [-116.8, 2], [-109.0, 5], [-152.0, 1]]:
+		var step: int = seat[1]
+		_stand(Vector3(seat[0], (step + 1) * 0.42, -45.0 + step * 0.8 + 0.45), Vector3(seat[0], 0, -80))
+	for i in range(first, _people.size()):
+		for node in _people[i].root.find_children("*", "MeshInstance3D", true, false):
+			if node.visibility_range_end > 30.0:
+				node.visibility_range_end = 110.0
+	# Friends in the pupils' club.
+	_stand(Vector3(-25.8, 0, -9.6), Vector3(-24.6, 0, -10.4))
+	_stand(Vector3(-23.6, 0, -10.6), Vector3(-25.8, 0, -9.6))
+	_kickers = kickers
+	_football = MeshInstance3D.new()
+	var leather := SphereMesh.new()
+	leather.radius = 0.14
+	leather.height = 0.28
+	leather.radial_segments = 10
+	leather.rings = 6
+	_football.mesh = leather
+	var white := StandardMaterial3D.new()
+	white.albedo_color = Color(0.92, 0.92, 0.88)
+	_football.material_override = white
+	_football.visibility_range_end = 110.0
+	add_child(_football)
 	_ball = MeshInstance3D.new()
 	var sphere := SphereMesh.new()
 	sphere.radius = 0.13
@@ -129,16 +166,22 @@ func _physics_process(delta: float) -> void:
 		if to.length() <= step:
 			root.position = goal
 			w.next = (w.next + 1) % w.points.size()
-			if _rng.randf() < 0.3:
+			if _rng.randf() < 0.3 and not w.get("run", false):
 				w.wait = _rng.randf_range(1.0, 4.0)
 			continue
 		root.position += to.normalized() * step
 		root.rotation.y = lerp_angle(root.rotation.y, atan2(-to.x, -to.z), 8.0 * delta)
 		w.phase += step * 3.6
-		Character.swing(w.person, w.phase, 0.5)
+		Character.swing(w.person, w.phase, 0.9 if w.get("run", false) else 0.5)
 	if _ball:
 		var t := fmod(_time * 0.7, 2.0)
 		var u := t if t < 1.0 else 2.0 - t
 		var a: Vector3 = _players[0].root.position
 		var b: Vector3 = _players[1].root.position
 		_ball.position = a.lerp(b, 0.08 + u * 0.84) + Vector3(0, 1.1 + sin(u * PI) * 1.6, 0)
+	if _football:
+		var t := fmod(_time * 0.55, 2.0)
+		var u := t if t < 1.0 else 2.0 - t
+		var a: Vector3 = _kickers[0].root.position
+		var b: Vector3 = _kickers[1].root.position
+		_football.position = a.lerp(b, 0.05 + u * 0.9) + Vector3(0, 0.14 + sin(u * PI) * 0.9, 0)

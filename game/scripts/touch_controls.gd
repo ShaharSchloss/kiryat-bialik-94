@@ -17,6 +17,7 @@ var on_map := false
 var blocks: Array = []
 var roads: Array = []
 var court: Array = []
+var ovals: Array = []
 var fences: Array = []
 var places: Array = []
 
@@ -194,6 +195,13 @@ func _shapes(to_screen: Callable, frame: PackedVector2Array) -> void:
 	var rects := []
 	for r in roads:
 		rects.append([r, Color(0.50, 0.50, 0.52)])
+	for oval in ovals:
+		var outline := PackedVector2Array()
+		for p in oval[0]:
+			outline.append(to_screen.call(p))
+		for piece in Geometry2D.intersect_polygons(outline, frame):
+			if piece.size() >= 3 and not Geometry2D.triangulate_polygon(piece).is_empty():
+				draw_colored_polygon(piece, oval[1])
 	if not court.is_empty():
 		rects.append([court, Color(0.24, 0.50, 0.40)])
 	for r in blocks:
@@ -255,7 +263,7 @@ func _radar(centre: Vector2, radius: float) -> void:
 ## The whole campus, turned so the front street (north-east) is at the bottom.
 func _full_map() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.72))
-	var world := Rect2(-106.0, -40.0, 180.0, 84.0)
+	var world := Rect2(-198.0, -120.0, 272.0, 166.0)
 	var zoom := minf(size.x * 0.92 / world.size.x, size.y * 0.80 / world.size.y)
 	var origin := size * 0.5 - world.get_center() * zoom
 	var to_screen := func(p: Vector2) -> Vector2: return origin + p * zoom

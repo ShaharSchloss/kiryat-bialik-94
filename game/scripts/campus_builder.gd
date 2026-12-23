@@ -22,6 +22,12 @@ const SIDEWALK_Z := 27.0
 const ROAD_Z := 33.5
 const CARS_Z := 30.4
 const UPPER := FLOOR_H  # first floor and terrace level
+## Football ground: centre (x, z), half length of the straights and the radii.
+## Proportions come from today's aerial photo of the school's track.
+const PITCH := Vector2(-130.0, -80.0)
+const PITCH_S := 28.5
+const TRACK_IN := 23.0
+const TRACK_OUT := 28.5
 
 var spawn_player := Vector3(-19.5, 0.2, 27.5)
 var spawn_car := Vector3(-15.0, 0.1, 33.7)
@@ -31,15 +37,19 @@ var car_yaw := PI * 0.5
 ## Footprints [x0, x1, z0, z1] for the on-screen radar.
 var map_blocks := [[17.4, 36.3, -31.0, 19.6], [-46.4, -28.6, -31.0, 7.7], [-46.4, -27.0, 7.7, 18.9],
 	[-28.6, -19.9, -27.5, 7.7], [-19.6, 17.4, -30.5, -16.2], [49.0, 63.0, -28.0, 19.6],
-	[36.3, 49.0, -22.0, -18.5], [-68.0, -54.0, -30.0, 12.0]]
-var map_roads := [[-104.0, 72.0, 29.3, 37.7]]
-var map_fences := [[-104.0, FENCE_Z, -22.6, FENCE_Z], [-16.4, FENCE_Z, 38.0, FENCE_Z], [43.5, FENCE_Z, SIDE_FENCE_X, FENCE_Z],
+	[36.3, 49.0, -22.0, -18.5], [-68.0, -54.0, -30.0, 12.0],
+	[-170.0, -136.0, -45.0, -41.8], [-136.0, -98.0, -45.0, -38.6]]
+var map_roads := [[-196.0, 72.0, 29.3, 37.7]]
+var map_fences := [[-196.0, FENCE_Z, -22.6, FENCE_Z], [-16.4, FENCE_Z, 38.0, FENCE_Z], [43.5, FENCE_Z, SIDE_FENCE_X, FENCE_Z],
 	[SIDE_FENCE_X, FENCE_Z, SIDE_FENCE_X, -36.0]]
 ## Named places for the full map: [label, x, z].
 var map_places := [["שער ראשי", -19.5, 24.9], ["שער צפון-מערבי", 40.7, 24.9], ["אופנועים", 52.0, 27.0],
-	["אופניים", 28.0, 27.0], ["מרפסת", -1.0, -23.0], ["חצר", -6.0, 4.0], ["מגרש", -86.0, -13.0],
-	["בניין 200", 27.0, -5.0], ["בניין 100", 56.0, -5.0], ["גשר", 42.6, -24.5], ["חדר מורים והנהלה", 8.0, -19.0], ["ניר עם", -34.0, 33.5]]
+	["אופניים", 28.0, 27.0], ["מרפסת", -1.0, -23.0], ["חצר", -6.0, 4.0], ["כדורסל", -86.0, -13.0],
+	["בניין 200", 27.0, -5.0], ["בניין 100", 56.0, -5.0], ["גשר", 42.6, -24.5], ["חדר מורים והנהלה", 8.0, -19.0], ["ניר עם", -34.0, 33.5],
+	["בניין 400", -61.0, -9.0], ["בית התלמיד", -24.0, -10.0], ["מגרש כדורגל", PITCH.x, PITCH.y], ["טריבונה", -128.0, -34.0]]
 var map_court := [-100.0, -72.0, -34.0, 8.0]
+## Rounded shapes for the maps: [outline, colour], outermost first.
+var map_ovals := []
 
 var _tools := {}
 ## Non-empty while building an interior: its meshes are only drawn from nearby.
@@ -64,6 +74,8 @@ func build() -> void:
 	_terrace_building()
 	_courtyard()
 	_sports_court()
+	_stadium()
+	_benches()
 	_fence_and_gate()
 	_two_wheelers()
 	_parked_cars()
@@ -152,8 +164,17 @@ func _campus_materials() -> void:
 	_mats["board"] = _flat(Color(0.08, 0.24, 0.17), 0.8)
 	_mats["board"].emission_enabled = true
 	_mats["board"].emission = Color(0.02, 0.07, 0.05)
+	_mats["pitch"] = _image("turf", 11.0)
+	_mats["track"] = _image("asphalt", 4.0, 0.9)
+	_mats["track"].albedo_color = Color(1.0, 0.86, 0.76)
+	_mats["bench_red"] = _flat(Color(0.88, 0.03, 0.02), 0.5)
+	_mats["bench_red"].emission_enabled = true
+	_mats["bench_red"].emission = Color(0.20, 0.0, 0.0)
 	for entry in [["int_wall", Color(0.80, 0.77, 0.66)], ["int_dado", Color(0.34, 0.50, 0.46)],
-			["int_door", Color(0.42, 0.26, 0.15)]]:
+			["int_door", Color(0.42, 0.26, 0.15)], ["club_red", Color(0.66, 0.10, 0.09)],
+			["club_blue", Color(0.10, 0.24, 0.58)], ["club_yellow", Color(0.90, 0.66, 0.08)],
+			["club_green", Color(0.12, 0.46, 0.24)], ["club_grey", Color(0.22, 0.22, 0.24)],
+			["club_wood", Color(0.52, 0.33, 0.16)], ["tv_screen", Color(0.34, 0.56, 0.78)]]:
 		var m := _flat(entry[1], 0.9)
 		m.emission_enabled = true
 		m.emission = (entry[1] as Color) * 0.28
@@ -287,7 +308,8 @@ func _commit() -> void:
 		mi.mesh = _tools[mat].commit()
 		mi.material_override = _mats[(mat as String).get_slice("|", (mat as String).get_slice_count("|") - 1)]
 		mi.name = "Batch_" + (mat as String).replace("|", "_")
-		if "|" in (mat as String):
+		# "field|" is only split off so it is skipped when looking the other way.
+		if "|" in (mat as String) and not (mat as String).begins_with("field|"):
 			mi.visibility_range_end = 45.0
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
@@ -297,22 +319,22 @@ func _commit() -> void:
 # ---------------------------------------------------------------- ground
 
 func _ground() -> void:
-	_span(-112, 90, -1.0, 0.0, -90, 70, "soil", 1)
+	_span(-210, 90, -1.0, 0.0, -130, 70, "soil", 1)
 	# Courtyard, gate path and the passages inside the fences.
 	_span(-28.6, 17.4, 0.0, 0.02, -16.2, FENCE_Z, "herring")
-	_span(-104, -28.6, 0.0, 0.015, 18.9, FENCE_Z, "concrete")
+	_span(-196, -28.6, 0.0, 0.015, 18.9, FENCE_Z, "concrete")
 	_span(17.4, SIDE_FENCE_X, 0.0, 0.016, 19.6, FENCE_Z, "pavers")
 	_span(36.3, SIDE_FENCE_X, 0.0, 0.016, -36, 19.6, "pavers")
 	_span(SIDE_FENCE_X, 72, 0.0, 0.012, -36, FENCE_Z, "concrete")
 
 
 func _street() -> void:
-	_curb_strip(Vector3(176, 0.12, 4.0), Vector3(-16, 0.06, SIDEWALK_Z), "pavers")
-	_curb_strip(Vector3(176, 0.14, 0.3), Vector3(-16, 0.07, 29.15), "curb_red")
-	_span(-104, 72, 0.0, 0.02, 29.3, 37.7, "asphalt")
-	_curb_strip(Vector3(176, 0.14, 0.3), Vector3(-16, 0.07, 37.85), "curb_blue")
-	_curb_strip(Vector3(176, 0.12, 2.6), Vector3(-16, 0.06, 39.3), "pavers")
-	for i in range(-20, 15):
+	_curb_strip(Vector3(268, 0.12, 4.0), Vector3(-62, 0.06, SIDEWALK_Z), "pavers")
+	_curb_strip(Vector3(268, 0.14, 0.3), Vector3(-62, 0.07, 29.15), "curb_red")
+	_span(-196, 72, 0.0, 0.02, 29.3, 37.7, "asphalt")
+	_curb_strip(Vector3(268, 0.14, 0.3), Vector3(-62, 0.07, 37.85), "curb_blue")
+	_curb_strip(Vector3(268, 0.12, 2.6), Vector3(-62, 0.06, 39.3), "pavers")
+	for i in range(-39, 15):
 		_b(Vector3(2.2, 0.01, 0.13), Vector3(i * 5.0, 0.03, ROAD_Z), "frame")
 
 
@@ -635,13 +657,17 @@ func _bridge() -> void:
 	_label("לבניין 200", Vector3(49.45, UPPER + 2.55, -20.25), PI * 0.5, 0.24, Color(0.1, 0.25, 0.3))
 
 
-## The fourth row, south-east of the others. Its place is an assumption.
+## The fourth row, building 400, south-east of the others.
 func _fourth_row() -> void:
 	var h := 3 * FLOOR_H
 	_span(-68.0, -54.0, 0, h, -30.0, 12.0, "cream", 1)
 	_roof_edge(-68.0, -54.0, -30.0, 12.0, h)
 	_ribbons("z", -54.0, 1.0, -27.0, 10.0, [0, 1, 2])
 	_ribbons("z", -68.0, -1.0, -27.0, 10.0, [0, 1, 2])
+	_b(Vector3(5.2, 1.0, 0.12), Vector3(-61.0, 7.2, 12.06), "sign_blue")
+	_label("בניין 400", Vector3(-61.0, 7.2, 12.14), 0.0, 0.75)
+	_b(Vector3(0.12, 0.8, 3.8), Vector3(-53.94, 2.9, -9.0), "sign_blue")
+	_label("בניין 400", Vector3(-53.86, 2.9, -9.0), PI * 0.5, 0.55)
 
 
 ## The wing across the courtyard, with the low one-storey strip in front of it.
@@ -654,9 +680,12 @@ func _west_wing() -> void:
 	_ribbons("z", -28.6, 1.0, -29.0, 6.0, [1, 2, 3])
 	_ribbons("z", -27.0, 1.0, 9.0, 18.0, [0, 1, 2])
 	_ribbons("z", -46.4, -1.0, -29.0, 17.0, [0, 1, 2])
-	_span(-28.6, -19.9, 0, 3.5, -27.5, 7.7, "cream", 1)
-	_span(-28.8, -19.7, 3.5, 3.75, -27.7, 7.9, "concrete")
-	_ribbons("z", -19.9, 1.0, -15.0, 6.0, [0])
+	_span(-28.6, -19.9, 0, 3.5, -27.5, -16.0, "cream", 1)
+	_span(-28.6, -19.9, 0, 3.5, -4.0, 7.7, "cream", 1)
+	_span(-28.8, -19.7, 3.5, 3.75, -27.7, 7.9, "concrete", 1)
+	_ribbons("z", -19.9, 1.0, -15.4, -11.4, [0])
+	_ribbons("z", -19.9, 1.0, -8.6, 6.0, [0])
+	_club()
 	for unit in [[1, -20.0], [2, -6.0], [3, 2.0], [1, 4.0]]:
 		_aircon(-28.6, 0.55 + int(unit[0]) * FLOOR_H + 0.1, unit[1], 1.0)
 
@@ -882,7 +911,7 @@ func _courtyard() -> void:
 	_broad_tree(-12.8, 18.0, 2.8)
 	_broad_tree(-3.0, 17.8, 2.3)
 	_broad_tree(6.8, 16.2, 3.0)
-	_pergola(-14.5, -9.5)
+	_pergola(-14.5, -2.6)
 	_pergola(-14.5, 4.0)
 	_pergola(-7.0, -10.5)
 	# Flagpoles by the entrance.
@@ -987,7 +1016,7 @@ func _guard_booth(x: float, z: float) -> void:
 
 
 func _fence_and_gate() -> void:
-	_fence_run(-104.0, -22.6, FENCE_Z, FENCE_Z)
+	_fence_run(-196.0, -22.6, FENCE_Z, FENCE_Z)
 	_fence_run(-16.4, 38.0, FENCE_Z, FENCE_Z)
 	_fence_run(43.5, SIDE_FENCE_X, FENCE_Z, FENCE_Z)
 	_fence_run(SIDE_FENCE_X, SIDE_FENCE_X, -36.0, FENCE_Z)
@@ -1101,9 +1130,9 @@ func _power_lines() -> void:
 
 ## Placeholders across the street: low blocks with shutters and solar heaters.
 func _surroundings() -> void:
-	_span(-82, 62, 0, 1.3, 40.7, 41.5, "leaves", 1)
-	var x := -73.0
-	for n in 7:
+	_span(-196, 62, 0, 1.3, 40.7, 41.5, "leaves", 1)
+	var x := -178.0
+	for n in 12:
 		var width := 13.0 + (n % 3) * 2.0
 		var h := FLOOR_H * (2 + n % 2)
 		_span(x - width * 0.5, x + width * 0.5, 0, h, 45.5, 53.5, "cream_dark" if n % 2 == 0 else "cream")
@@ -1115,18 +1144,258 @@ func _surroundings() -> void:
 			_add_mesh_box(Vector3(1.5, 0.08, 1.9), Basis(Vector3.RIGHT, -0.62), Vector3(hx, h + 0.85, 47.1), "panel")
 			_cyl(0.34, 1.5, Vector3(hx, h + 1.55, 48.1), "frame")
 		x += 21.0
+	for tx in [-160, -134, -108, -82]:
+		_broad_tree(tx, 43.1, 1.8)
 	for tx in [-55, -41, -22, -2, 19, 40, 55]:
 		_broad_tree(tx, 43.1, 1.8)
 		_broad_tree(tx + 6, -72.0, 2.6)
 	_power_lines()
 
 
+## Invisible walls: the campus, plus the football ground to the south-east.
 func _bounds_walls() -> void:
-	for x in [-104.5, 72.5]:
+	for wall in [[72.5, 72.5, -36.5, 43.5], [-196.0, 72.5, 43.5, 43.5], [-196.0, -196.0, -118.0, 43.5],
+			[-196.0, -60.0, -118.0, -118.0], [-60.0, -60.0, -118.0, -36.5], [-60.0, 72.5, -36.5, -36.5]]:
 		var shape := BoxShape3D.new()
-		shape.size = Vector3(1, 8, 84)
-		_solid(shape, Transform3D(Basis(), Vector3(x, 4, 2)), 1)
-	for z in [-36.5, 43.5]:
+		shape.size = Vector3(wall[1] - wall[0] + 1.0, 8, wall[3] - wall[2] + 1.0)
+		_solid(shape, Transform3D(Basis(), Vector3((wall[0] + wall[1]) * 0.5, 4, (wall[2] + wall[3]) * 0.5)), 1)
+
+
+# ---------------------------------------------------------------- football ground
+
+func _oval(r: float, steps := 20) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for end in [1.0, -1.0]:
+		for i in steps + 1:
+			var a: float = -PI * 0.5 + PI * i / steps + (0.0 if end > 0 else PI)
+			points.append(PITCH + Vector2(end * PITCH_S + cos(a) * r, sin(a) * r))
+	return points
+
+
+## A flat band between two radii of the running track's shape.
+func _ring(r0: float, r1: float, y: float, mat: String) -> void:
+	var inner := _oval(r0)
+	var outer := _oval(r1)
+	var st := _tool(mat)
+	var up := Vector3.UP
+	var at := func(p: Vector2) -> Vector3: return Vector3(p.x, y, p.y)
+	for i in inner.size():
+		var j := (i + 1) % inner.size()
+		Geo.quad(st, [at.call(inner[i]), at.call(outer[i]), at.call(outer[j]), at.call(inner[j])],
+			[up, up, up, up], [Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN])
+
+
+func _line(x0: float, x1: float, z0: float, z1: float, y := 0.032) -> void:
+	_span(x0 - 0.07, x1 + 0.07, y - 0.008, y, z0 - 0.07, z1 + 0.07, "frame")
+
+
+func _goal(x: float, inward: float) -> void:
+	var back := x - inward * 1.8
+	for z in [PITCH.y - 3.66, PITCH.y + 3.66]:
+		_cyl(0.08, 2.44, Vector3(x, 1.22, z), "frame", FENCE_LAYER)
+		_cyl(0.05, 1.8, Vector3(back, 0.9, z), "frame")
+		_add_mesh_box(Vector3(Vector2(1.8, 0.64).length(), 0.06, 0.06),
+			Basis(Vector3.BACK, atan2(0.64 * inward, 1.8)), Vector3((x + back) * 0.5, 2.12, z), "frame")
+		_card("chain", Vector3((x + back) * 0.5, 0.95, z), Vector3(1.8, 0, 0), Vector3(0, 1.9, 0), Vector3(0, 0, 1),
+			Rect2(0, 0, 6.0, 6.3))
+	_b(Vector3(0.12, 0.12, 7.44), Vector3(x, 2.44, PITCH.y), "frame")
+	_card("chain", Vector3(back, 0.9, PITCH.y), Vector3(0, 0, 7.32), Vector3(0, 1.8, 0), Vector3(1, 0, 0),
+		Rect2(0, 0, 24.0, 6.0))
+
+
+## Concrete stand facing the pitch; a hidden ramp lets the player climb it.
+func _tribune(x0: float, x1: float, z_front: float, steps: int) -> void:
+	var rise := 0.42
+	var deep := 0.8
+	for i in steps:
+		_span(x0, x1, 0, (i + 1) * rise, z_front + i * deep, z_front + (i + 1) * deep, "concrete")
+		_span(x0, x1, (i + 1) * rise, (i + 1) * rise + 0.03, z_front + i * deep, z_front + i * deep + 0.14, "frame")
+	var top := steps * rise
+	var z_back := z_front + steps * deep
+	var points := PackedVector3Array()
+	for x in [x0, x1]:
+		points.append_array([Vector3(x, 0, z_front - deep), Vector3(x, top, z_front + (steps - 1) * deep),
+			Vector3(x, top, z_back), Vector3(x, 0, z_back)])
+	var wedge := ConvexPolygonShape3D.new()
+	wedge.points = points
+	_solid(wedge, Transform3D(), 1)
+	var x := x0
+	while x <= x1 + 0.01:
+		_cyl(0.05, 1.0, Vector3(x, top + 0.5, z_back - 0.08), "teal")
+		x += 2.0
+	_span(x0, x1, top + 0.98, top + 1.05, z_back - 0.12, z_back - 0.04, "teal")
+	var rail := BoxShape3D.new()
+	rail.size = Vector3(x1 - x0, 1.3, 0.15)
+	_solid(rail, Transform3D(Basis(), Vector3((x0 + x1) * 0.5, top + 0.65, z_back - 0.08)), FENCE_LAYER)
+	_shadow((x0 + x1) * 0.5, z_back + 0.6, x1 - x0, 2.4, 0.03)
+
+
+func _chain_run(x0: float, x1: float, z0: float, z1: float) -> void:
+	var along_x := z0 == z1
+	var length := x1 - x0 if along_x else z1 - z0
+	var t := 0.0
+	while t <= length + 0.01:
+		_cyl(0.06, 2.4, Vector3(x0 + t if along_x else x0, 1.2, z0 if along_x else z0 + t), "fence")
+		t += 4.0
+	_card("chain", Vector3((x0 + x1) * 0.5, 1.2, (z0 + z1) * 0.5),
+		Vector3(length, 0, 0) if along_x else Vector3(0, 0, length), Vector3(0, 2.2, 0),
+		Vector3(0, 0, 1) if along_x else Vector3(1, 0, 0), Rect2(0, 0, length / 0.6, 2.2 / 0.6))
+
+
+## The football pitch, running track and stands, plainer than today's: patchy
+## grass, one full pitch, concrete steps. Its exact place is an assumption.
+func _stadium() -> void:
+	var c := PITCH
+	_zone = "field|"
+	_ring(0.0, TRACK_IN, 0.012, "pitch")
+	_ring(TRACK_IN, TRACK_OUT, 0.020, "track")
+	for r in [TRACK_IN + 0.1, TRACK_IN + 1.45, TRACK_IN + 2.8, TRACK_IN + 4.15, TRACK_OUT - 0.1]:
+		_ring(r - 0.05, r + 0.05, 0.028, "frame")
+	# The sprint straight in front of the stands runs on past both bends.
+	var half := PITCH_S + TRACK_OUT
+	_span(c.x - half, c.x + half, 0.0, 0.018, c.y + TRACK_OUT, c.y + TRACK_OUT + 5.4, "track")
+	for k in 5:
+		_line(c.x - half, c.x + half, c.y + TRACK_OUT + 0.1 + k * 1.3, c.y + TRACK_OUT + 0.1 + k * 1.3, 0.03)
+	_line(c.x - half + 3.0, c.x - half + 3.0, c.y + TRACK_OUT, c.y + TRACK_OUT + 5.4, 0.033)
+	_line(c.x + half - 6.0, c.x + half - 6.0, c.y + TRACK_OUT, c.y + TRACK_OUT + 5.4, 0.033)
+	# Football lines.
+	var x0 := c.x - 36.0
+	var x1 := c.x + 36.0
+	var z0 := c.y - 21.0
+	var z1 := c.y + 21.0
+	_line(x0, x1, z0, z0)
+	_line(x0, x1, z1, z1)
+	_line(x0, x0, z0, z1)
+	_line(x1, x1, z0, z1)
+	_line(c.x, c.x, z0, z1)
+	for end in [[x0, 1.0], [x1, -1.0]]:
+		var gx: float = end[0]
+		var inward: float = end[1]
+		for box in [[13.0, 16.0], [5.0, 8.0]]:
+			var reach: float = gx + inward * float(box[0])
+			_line(minf(gx, reach), maxf(gx, reach), c.y - box[1], c.y - box[1])
+			_line(minf(gx, reach), maxf(gx, reach), c.y + box[1], c.y + box[1])
+			_line(reach, reach, c.y - box[1], c.y + box[1])
+		_goal(gx, inward)
+		# Worn earth in front of the goal.
+		for patch in [[1.8, 0.0, 3.2], [3.4, 1.6, 2.0], [2.6, -2.0, 1.8]]:
+			_cyl(patch[2], 0.01, Vector3(gx + inward * patch[0], 0.014, c.y + patch[1]), "soil", 0, -1.0, 14)
+	for i in 32:
+		var a := TAU * i / 32.0
+		_add_mesh_box(Vector3(1.6, 0.008, 0.12), Basis(Vector3.UP, -a - PI * 0.5),
+			Vector3(c.x + cos(a) * 8.0, 0.028, c.y + sin(a) * 8.0), "frame")
+	_cyl(2.6, 0.01, Vector3(c.x, 0.014, c.y), "soil", 0, -1.0, 14)
+	# Stands: a low section and a deeper one, as in the photo.
+	_tribune(-170.0, -136.0, c.y + 35.0, 4)
+	_tribune(-136.0, -98.0, c.y + 35.0, 8)
+	# Fence round the ground and a belt of trees behind the far side.
+	_chain_run(-194.0, -194.0, -116.0, -38.0)
+	_chain_run(-194.0, -62.0, -116.0, -116.0)
+	_chain_run(-62.0, -62.0, -116.0, -38.0)
+	var x := -190.0
+	while x <= -66.0:
+		_broad_tree(x, -113.0 + _rng.randf_range(-1.2, 1.2), _rng.randf_range(2.6, 3.6))
+		x += 7.5
+	for z in [-104.0, -90.0, -60.0, -46.0]:
+		_broad_tree(-191.0, z, 2.8)
+		_broad_tree(-66.0, z - 3.0, 2.4)
+	_zone = ""
+	map_ovals = [[_oval(TRACK_OUT, 10), Color(0.62, 0.55, 0.50)], [_oval(TRACK_IN, 10), Color(0.32, 0.52, 0.26)]]
+
+
+## Three red benches along the street side of the courtyard.
+func _benches() -> void:
+	var z := 14.3
+	for x in [-11.5, -2.8, 5.9]:
+		for k in 3:
+			_b(Vector3(2.0, 0.06, 0.13), Vector3(x, 0.46, z - 0.16 + k * 0.16), "bench_red")
+		for k in 2:
+			_b(Vector3(2.0, 0.13, 0.05), Vector3(x, 0.66 + k * 0.18, z + 0.28 + k * 0.03), "bench_red")
+		for dx in [-0.85, 0.85]:
+			_b(Vector3(0.08, 0.44, 0.45), Vector3(x + dx, 0.22, z), "sign_dark")
+			_b(Vector3(0.07, 0.5, 0.06), Vector3(x + dx, 0.68, z + 0.27), "sign_dark")
 		var shape := BoxShape3D.new()
-		shape.size = Vector3(178, 8, 1)
-		_solid(shape, Transform3D(Basis(), Vector3(-16, 4, z)), 1)
+		shape.size = Vector3(2.0, 0.95, 0.55)
+		_solid(shape, Transform3D(Basis(), Vector3(x, 0.48, z + 0.08)), FENCE_LAYER)
+		_shadow(x, z, 2.4, 0.9)
+
+
+# ---------------------------------------------------------------- student club
+
+func _chair(x: float, z: float, yaw: float, mat: String) -> void:
+	var basis := Basis(Vector3.UP, yaw)
+	var at := Vector3(x, 0, z)
+	_add_mesh_box(Vector3(0.48, 0.07, 0.46), basis, at + Vector3(0, 0.46, 0), mat)
+	_add_mesh_box(Vector3(0.48, 0.46, 0.06), basis, at + basis * Vector3(0, 0.74, 0.21), mat)
+	for dx in [-0.2, 0.2]:
+		for dz in [-0.19, 0.19]:
+			_add_mesh_box(Vector3(0.04, 0.45, 0.04), basis, at + basis * Vector3(dx, 0.23, dz), "club_grey")
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(0.5, 0.9, 0.5)
+	_solid(shape, Transform3D(basis, at + Vector3(0, 0.45, 0)), FENCE_LAYER)
+
+
+## "Beit HaTalmid", the pupils' club: chairs, poufs, books and a television.
+func _club() -> void:
+	# Shell, inside the low strip.
+	_span(-20.1, -19.9, 0, 3.5, -16.0, -10.7, "cream", 1)
+	_span(-20.1, -19.9, 0, 3.5, -9.3, -4.0, "cream", 1)
+	_span(-20.1, -19.9, 2.5, 3.5, -10.7, -9.3, "cream", 1)
+	_span(-28.6, -28.4, 0, 3.5, -16.0, -4.0, "cream", 1)
+	for z in [-10.76, -9.24]:
+		_span(-20.14, -19.86, 0, 2.55, z - 0.06, z + 0.06, "teal")
+	_span(-20.14, -19.86, 2.5, 2.6, -10.8, -9.2, "teal")
+	_b(Vector3(0.08, 0.62, 3.4), Vector3(-19.66, 3.14, -10.0), "sign_blue")
+	_label("בית התלמיד", Vector3(-19.6, 3.14, -10.0), PI * 0.5, 0.46)
+
+	_zone = "club|"
+	_span(-28.4, -20.1, 0.02, 0.035, -16.0, -4.0, "terrazzo")
+	_span(-28.4, -20.1, 3.42, 3.49, -16.0, -4.0, "int_wall")
+	_painted(-28.4, -28.37, 0.0, -16.0, -4.0, 3.42)
+	_painted(-20.13, -20.1, 0.0, -16.0, -10.7, 3.42)
+	_painted(-20.13, -20.1, 0.0, -9.3, -4.0, 3.42)
+	_painted(-28.4, -20.1, 0.0, -16.0, -15.97, 3.42)
+	_painted(-28.4, -20.1, 0.0, -4.03, -4.0, 3.42)
+	_b(Vector3(1.3, 2.4, 0.07), Vector3(-20.8, 1.2, -10.73), "int_door")
+	for z in [-13.0, -7.0]:
+		_b(Vector3(0.35, 0.07, 1.8), Vector3(-24.2, 3.36, z), "glow")
+	# Bookshelves along the back wall.
+	var covers := ["club_red", "club_blue", "club_yellow", "club_green", "club_grey"]
+	for unit in 3:
+		var z := -14.6 + unit * 2.5
+		for side in [-1.05, 1.05]:
+			_b(Vector3(0.36, 2.0, 0.07), Vector3(-28.18, 1.0, z + side), "club_wood")
+		for shelf in 5:
+			_b(Vector3(0.36, 0.05, 2.1), Vector3(-28.18, 0.12 + shelf * 0.45, z), "club_wood")
+		for shelf in 4:
+			var at := z - 0.98
+			while at < z + 0.9:
+				var w := _rng.randf_range(0.07, 0.15)
+				var h := _rng.randf_range(0.24, 0.36)
+				_b(Vector3(0.24, h, w - 0.01), Vector3(-28.18, 0.145 + shelf * 0.45 + h * 0.5, at + w * 0.5),
+					covers[_rng.randi() % covers.size()])
+				at += w
+	var books := BoxShape3D.new()
+	books.size = Vector3(0.45, 2.0, 7.3)
+	_solid(books, Transform3D(Basis(), Vector3(-28.18, 1.0, -12.1)), FENCE_LAYER)
+	# The television, a deep set of the period, on a low cabinet.
+	_b(Vector3(1.4, 0.6, 0.6), Vector3(-24.4, 0.3, -15.6), "club_wood", FENCE_LAYER)
+	_b(Vector3(0.95, 0.74, 0.55), Vector3(-24.4, 0.97, -15.62), "club_grey")
+	_b(Vector3(0.68, 0.52, 0.02), Vector3(-24.48, 0.99, -15.335), "tv_screen")
+	for k in 3:
+		_b(Vector3(0.07, 0.07, 0.03), Vector3(-24.02, 0.78 + k * 0.13, -15.33), "frame")
+	for dx in [-0.2, 0.2]:
+		_add_mesh_box(Vector3(0.02, 0.5, 0.02), Basis(Vector3.BACK, -dx * 2.5), Vector3(-24.4 + dx, 1.55, -15.62), "club_grey")
+	_b(Vector3(3.6, 0.012, 3.2), Vector3(-24.4, 0.044, -13.2), "club_red")
+	for i in 3:
+		_chair(-25.5 + i * 1.1, -12.6, 0.0, "club_blue")
+	_chair(-26.8, -13.6, 0.7, "club_blue")
+	_chair(-22.0, -13.6, -0.7, "club_blue")
+	# Poufs round a low table at the other end.
+	_cyl(0.55, 0.06, Vector3(-24.6, 0.42, -6.6), "club_wood", 0, -1.0, 14)
+	_cyl(0.08, 0.4, Vector3(-24.6, 0.21, -6.6), "club_grey", FENCE_LAYER)
+	for pouf in [[-26.0, -6.2, "club_red"], [-24.9, -5.0, "club_yellow"], [-23.2, -5.9, "club_green"],
+			[-25.4, -8.0, "club_blue"], [-23.4, -7.6, "club_red"], [-27.0, -5.0, "club_yellow"]]:
+		_cyl(0.42, 0.42, Vector3(pouf[0], 0.24, pouf[1]), pouf[2], FENCE_LAYER, 0.3, 12)
+	_label("בית התלמיד", Vector3(-24.2, 2.7, -4.04), PI, 0.3, Color(0.1, 0.2, 0.4))
+	_zone = ""

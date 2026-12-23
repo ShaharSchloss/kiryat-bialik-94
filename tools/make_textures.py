@@ -220,6 +220,16 @@ def terrazzo():
 
 # ------------------------------------------------------------------ plants
 
+def turf():
+    """Short, sun-worn grass for the football pitch."""
+    w = h = 512
+    img = solid(w, h, [88, 122, 52])
+    img = shade(img, fbm(w, h, 200), 0.22)
+    img = shade(img, noise(w, h, 4), 0.20)
+    img = tint(img, [158, 144, 84], np.clip(fbm(w, h, 120) - 0.55, 0, 1) * 1.5)
+    save("turf", grain(img, 7))
+
+
 def leaf_shape(d, x, y, angle, length, width, color):
     c, s = np.cos(angle), np.sin(angle)
     pts = [(0, 0), (length * 0.4, width / 2), (length, 0), (length * 0.4, -width / 2)]
@@ -319,5 +329,6 @@ if __name__ == "__main__":
     clouds()
     blob()
     terrazzo()
+    turf()
     total = sum(os.path.getsize(os.path.join(OUT, f)) for f in os.listdir(OUT) if f.endswith(".png"))
     print("%d kB of PNG" % (total // 1024))

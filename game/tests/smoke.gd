@@ -193,6 +193,53 @@ func _run() -> void:
 	await _frames(40)
 	await _shot("22_bridge_outside")
 
+	# Red benches in the courtyard.
+	player.global_position = Vector3(3.0, 0.2, 8.0)
+	main.camera_rig.yaw = PI * 0.72
+	await _frames(40)
+	await _shot("23_benches")
+
+	# The pupils' club.
+	player.global_position = Vector3(-15.0, 0.2, -10.0)
+	main.camera_rig.yaw = PI * 0.5
+	await _frames(40)
+	await _shot("24_club_sign")
+	await _walk_route([Vector3(-18.5, 0, -10.0), Vector3(-22.5, 0, -10.0)])
+	_check("enters the pupils' club (x %.1f z %.1f)" % [player.global_position.x, player.global_position.z],
+		player.global_position.x < -21.5)
+	await _walk_route([Vector3(-23.5, 0, -8.8)])
+	main.camera_rig.yaw = PI * 0.22
+	await _frames(30)
+	await _shot("25_club_tv")
+	main.camera_rig.yaw = PI * 0.85
+	await _frames(30)
+	await _shot("26_club_poufs")
+
+	# Out to the football ground, past the court, and up the stand.
+	player.global_position = Vector3(-69.0, 0.2, -35.0)
+	await _walk_route([Vector3(-86.0, 0, -37.0), Vector3(-92.0, 0, -52.0), Vector3(-108.0, 0, -66.0)], 1500)
+	_check("walks to the football pitch (x %.1f z %.1f)" % [player.global_position.x, player.global_position.z],
+		player.global_position.x < -105.0 and player.global_position.z < -62.0)
+	main.camera_rig.yaw = PI * 0.42
+	await _frames(40)
+	await _shot("27_pitch")
+	player.global_position = Vector3(-120.0, 0.2, -50.0)
+	await _walk_route([Vector3(-120.0, 0, -39.6)], 700)
+	_check("climbs the stand (y %.2f)" % player.global_position.y, player.global_position.y > 2.6)
+	main.camera_rig.yaw = 0.25
+	await _frames(40)
+	await _shot("28_tribune_top")
+	player.global_position = Vector3(-88.0, 0.2, -58.0)
+	main.camera_rig.yaw = PI * 0.33
+	await _frames(40)
+	await _shot("29_tribune_side")
+
+	# Building 400's signs.
+	player.global_position = Vector3(-61.0, 0.2, 21.0)
+	main.camera_rig.yaw = 0.0
+	await _frames(40)
+	await _shot("30_building400")
+
 	# Offices under the terrace.
 	player.global_position = Vector3(12.6, 0.2, -13.0)
 	await _walk_route([Vector3(12.6, 0, -19.8)])
@@ -226,8 +273,9 @@ func _run() -> void:
 	var cam := Camera3D.new()
 	cam.fov = 55.0
 	root.add_child(cam)
-	cam.global_position = Vector3(-16, 150, 40)
-	cam.look_at(Vector3(-16, 0, -6))
+	cam.far = 900.0
+	cam.global_position = Vector3(-62, 190, 40)
+	cam.look_at(Vector3(-62, 0, -38))
 	cam.make_current()
 	await _frames(5)
 	await _shot("06_overview")
