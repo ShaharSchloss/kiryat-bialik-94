@@ -22,9 +22,11 @@ const SIDEWALK_Z := 27.0
 const ROAD_Z := 33.5
 const CARS_Z := 30.4
 const UPPER := FLOOR_H  # first floor and terrace level
-## Football ground: centre (x, z), half length of the straights and the radii.
+## Football ground, built around (0, 0) with its long side along X and the stands
+## on +Z, then placed by FIELD: long side along world Z, stands towards the school.
 ## Proportions come from today's aerial photo of the school's track.
-const PITCH := Vector2(-130.0, -80.0)
+const PITCH := Vector2.ZERO
+const FIELD := Transform3D(Basis(Vector3(0, 0, -1), Vector3.UP, Vector3(1, 0, 0)), Vector3(-145.0, 0, -58.0))
 const PITCH_S := 28.5
 const TRACK_IN := 23.0
 const TRACK_OUT := 28.5
@@ -38,7 +40,7 @@ var car_yaw := PI * 0.5
 var map_blocks := [[17.4, 36.3, -31.0, 19.6], [-46.4, -28.6, -31.0, 7.7], [-46.4, -27.0, 7.7, 18.9],
 	[-28.6, -19.9, -27.5, 7.7], [-19.6, 17.4, -30.5, -16.2], [49.0, 63.0, -28.0, 19.6],
 	[36.3, 49.0, -22.0, -18.5], [-68.0, -54.0, -30.0, 12.0],
-	[-170.0, -136.0, -45.0, -41.8], [-136.0, -98.0, -45.0, -38.6]]
+	[-110.0, -106.8, -50.0, -18.0], [-110.0, -103.6, -90.0, -54.0]]
 var map_roads := [[-196.0, 72.0, 29.3, 37.7]]
 var map_fences := [[-196.0, FENCE_Z, -22.6, FENCE_Z], [-16.4, FENCE_Z, 38.0, FENCE_Z], [43.5, FENCE_Z, SIDE_FENCE_X, FENCE_Z],
 	[SIDE_FENCE_X, FENCE_Z, SIDE_FENCE_X, -36.0]]
@@ -46,10 +48,12 @@ var map_fences := [[-196.0, FENCE_Z, -22.6, FENCE_Z], [-16.4, FENCE_Z, 38.0, FEN
 var map_places := [["שער ראשי", -19.5, 24.9], ["שער צפון-מערבי", 40.7, 24.9], ["אופנועים", 52.0, 27.0],
 	["אופניים", 28.0, 27.0], ["מרפסת", -1.0, -23.0], ["חצר", -6.0, 4.0], ["כדורסל", -86.0, -13.0],
 	["בניין 200", 27.0, -5.0], ["בניין 100", 56.0, -5.0], ["גשר", 42.6, -24.5], ["חדר מורים והנהלה", 8.0, -19.0], ["ניר עם", -34.0, 33.5],
-	["בניין 400", -61.0, -9.0], ["בית התלמיד", -24.0, -10.0], ["מגרש כדורגל", PITCH.x, PITCH.y], ["טריבונה", -128.0, -34.0]]
+	["בניין 400", -61.0, -9.0], ["בית התלמיד", -24.0, -10.0], ["מגרש כדורגל", -145.0, -58.0], ["טריבונה", -103.0, -58.0]]
 var map_court := [-100.0, -72.0, -34.0, 8.0]
 ## Rounded shapes for the maps: [outline, colour], outermost first.
 var map_ovals := []
+## Parked cars, motorcycles and scooters: {kind, paint, pos, yaw, ...}.
+var map_vehicles: Array = []
 
 var _tools := {}
 ## Non-empty while building an interior: its meshes are only drawn from nearby.
@@ -227,6 +231,8 @@ func _add_mesh(mesh: Mesh, xform: Transform3D, mat: String) -> void:
 
 
 func _solid(shape: Shape3D, xform: Transform3D, layer: int) -> void:
+	if _zone == "field|":
+		xform = FIELD * xform
 	if not _colliders.has(layer):
 		var body := StaticBody3D.new()
 		body.name = "Solid%d" % layer
@@ -309,6 +315,8 @@ func _commit() -> void:
 		mi.material_override = _mats[(mat as String).get_slice("|", (mat as String).get_slice_count("|") - 1)]
 		mi.name = "Batch_" + (mat as String).replace("|", "_")
 		# "field|" is only split off so it is skipped when looking the other way.
+		if (mat as String).begins_with("field|"):
+			mi.transform = FIELD
 		if "|" in (mat as String) and not (mat as String).begins_with("field|"):
 			mi.visibility_range_end = 45.0
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -448,33 +456,33 @@ func _painted(x0: float, x1: float, base: float, z0: float, z1: float, height :=
 
 
 ## A flight of stairs over a smooth ramp, from z_from (bottom) to z_to (top).
-func _flight(base: float, z_from: float, z_to: float) -> void:
+func _flight(base: float, z_from: float, z_to: float, x0 := 21.4) -> void:
 	var run := absf(z_to - z_from)
 	var toward := signf(z_to - z_from)
 	for i in 17:
 		var a := z_from + toward * i * run / 17.0
 		var b := z_from + toward * (i + 1) * run / 17.0
-		_span(21.45, 23.95, base + maxf(i * UPPER / 17.0 - 0.3, 0.0), base + (i + 1) * UPPER / 17.0,
+		_span(x0 + 0.05, x0 + 2.55, base + maxf(i * UPPER / 17.0 - 0.3, 0.0), base + (i + 1) * UPPER / 17.0,
 			minf(a, b), maxf(a, b), "terrazzo")
 	var ramp := BoxShape3D.new()
 	ramp.size = Vector3(2.55, 0.3, sqrt(run * run + UPPER * UPPER))
 	var basis := Basis(Vector3.RIGHT, -toward * atan2(UPPER, run))
-	var middle := Vector3(22.7, base + UPPER * 0.5, (z_from + z_to) * 0.5)
+	var middle := Vector3(x0 + 1.3, base + UPPER * 0.5, (z_from + z_to) * 0.5)
 	_solid(ramp, Transform3D(basis, middle - basis.y * 0.15), 1)
 	# Handrail beside the flight, and a solid guard round the well above.
 	_add_mesh_box(Vector3(0.07, 0.07, ramp.size.z), basis, middle + Vector3(-1.25, 1.0, 0), "teal")
 	for k in 9:
 		var t := k / 8.0
-		_b(Vector3(0.05, 1.05, 0.05), Vector3(21.45, base + t * UPPER + 0.52, z_from + toward * t * run), "teal")
-		_b(Vector3(0.05, 1.05, 0.05), Vector3(21.36, base + UPPER + 0.52, z_from + toward * t * run), "teal")
-	_b(Vector3(0.08, 0.07, run), Vector3(21.36, base + UPPER + 1.05, middle.z), "teal")
-	_b(Vector3(2.6, 0.07, 0.08), Vector3(22.7, base + UPPER + 1.05, z_from - toward * 0.04), "teal")
+		_b(Vector3(0.05, 1.05, 0.05), Vector3(x0 + 0.05, base + t * UPPER + 0.52, z_from + toward * t * run), "teal")
+		_b(Vector3(0.05, 1.05, 0.05), Vector3(x0 - 0.04, base + UPPER + 0.52, z_from + toward * t * run), "teal")
+	_b(Vector3(0.08, 0.07, run), Vector3(x0 - 0.04, base + UPPER + 1.05, middle.z), "teal")
+	_b(Vector3(2.6, 0.07, 0.08), Vector3(x0 + 1.3, base + UPPER + 1.05, z_from - toward * 0.04), "teal")
 	var side := BoxShape3D.new()
 	side.size = Vector3(0.1, 1.1, run)
-	_solid(side, Transform3D(Basis(), Vector3(21.36, base + UPPER + 0.55, middle.z)), FENCE_LAYER)
+	_solid(side, Transform3D(Basis(), Vector3(x0 - 0.04, base + UPPER + 0.55, middle.z)), FENCE_LAYER)
 	var end := BoxShape3D.new()
 	end.size = Vector3(2.6, 1.1, 0.1)
-	_solid(end, Transform3D(Basis(), Vector3(22.7, base + UPPER + 0.55, z_from - toward * 0.04)), FENCE_LAYER)
+	_solid(end, Transform3D(Basis(), Vector3(x0 + 1.3, base + UPPER + 0.55, z_from - toward * 0.04)), FENCE_LAYER)
 
 
 func _classroom(base: float, number: int) -> void:
@@ -585,11 +593,21 @@ func _interior() -> void:
 
 
 ## Building 100, the westernmost wing, beyond building 200 towards HaGalil
-## street. Its first floor is reached over the bridge; height and size are estimates.
+## street. A door leads in to the stairs and the bridge; height and size are estimates.
 func _building_100() -> void:
 	var h := 3 * FLOOR_H
 	var two := 2 * FLOOR_H
-	_span(49.0, 63.0, 0, UPPER, -28.0, 19.6, "cream", 1)
+	# Ground floor: an entrance hall with stairs, behind the door facing building 200.
+	_span(56.0, 63.0, 0, UPPER, -28.0, 19.6, "cream", 1)
+	_span(49.0, 56.0, 0, UPPER, -28.0, -27.6, "cream", 1)
+	_span(49.0, 56.0, 0, UPPER, 19.2, 19.6, "cream", 1)
+	_span(49.0, 49.4, 0, UPPER, -27.6, -5.8, "cream", 1)
+	_span(49.0, 49.4, 0, UPPER, -3.8, 19.2, "cream", 1)
+	_span(49.0, 49.4, 2.5, UPPER, -5.8, -3.8, "cream", 1)
+	# First floor slab, open where the stairs arrive.
+	_span(49.4, 53.36, UPPER - 0.15, UPPER, -27.6, 19.2, "concrete", 1)
+	_span(53.36, 56.0, UPPER - 0.15, UPPER, -27.6, -17.0, "concrete", 1)
+	_span(53.36, 56.0, UPPER - 0.15, UPPER, -9.0, 19.2, "concrete", 1)
 	_span(49.0, 63.0, two, h, -28.0, 19.6, "cream", 1)
 	_span(56.0, 63.0, UPPER, two, -28.0, 19.6, "cream", 1)
 	_span(49.0, 56.0, UPPER, two, -28.0, -27.6, "cream", 1)
@@ -598,17 +616,40 @@ func _building_100() -> void:
 	_span(49.0, 49.4, UPPER, two, -18.5, 19.2, "cream", 1)
 	_span(49.0, 49.4, 6.2, two, -22.0, -18.5, "cream", 1)
 	_roof_edge(49.0, 63.0, -28.0, 19.6, h)
-	_ribbons("z", 49.0, -1.0, -25.0, 17.0, [0, 2])
+	_ribbons("z", 49.0, -1.0, -25.0, -6.8, [0])
+	_ribbons("z", 49.0, -1.0, -2.8, 17.0, [0])
+	_ribbons("z", 49.0, -1.0, -25.0, 17.0, [2])
 	_ribbons("z", 49.0, -1.0, -16.0, 17.0, [1])
 	_ribbons("z", 63.0, 1.0, -25.0, 17.0, [0, 1, 2])
 	_b(Vector3(5.2, 1.0, 0.12), Vector3(56.0, 7.2, 19.66), "sign_blue")
 	_label("בניין 100", Vector3(56.0, 7.2, 19.74), 0.0, 0.75)
-	_span(48.86, 49.0, 0, 2.5, -6.0, -3.6, "teal")
+	for z in [-5.86, -3.74]:
+		_span(48.9, 49.44, 0, 2.55, z - 0.06, z + 0.06, "teal")
+	_span(48.9, 49.44, 2.5, 2.6, -5.9, -3.7, "teal")
 	_b(Vector3(1.3, 0.12, 3.4), Vector3(48.4, 2.75, -4.8), "awning")
 	_label("בניין 100", Vector3(48.9, 3.15, -4.8), -PI * 0.5, 0.36, Color(0.1, 0.2, 0.35))
 
 	_zone = "in100|"
-	_span(49.4, 56.0, UPPER - 0.01, UPPER + 0.015, -27.6, 19.2, "terrazzo")
+	_b(Vector3(1.9, 2.4, 0.07), Vector3(50.38, 1.2, -5.76), "int_door")
+	_span(49.4, 56.0, 0.015, 0.032, -27.6, 19.2, "terrazzo")
+	_painted(55.96, 55.995, 0.0, -27.6, 19.2)
+	_painted(49.405, 49.44, 0.0, -27.6, -5.9)
+	_painted(49.405, 49.44, 0.0, -3.7, 19.2)
+	_painted(49.44, 55.96, 0.0, -27.6, -27.57)
+	_painted(49.44, 55.96, 0.0, 19.17, 19.2)
+	var ground_room := 101
+	for z in [-24.0, -1.0, 6.0, 13.0]:
+		_span(55.9, 55.96, 0.0, 2.3, z - 0.6, z + 0.6, "int_door")
+		_label("כיתה %d" % ground_room, Vector3(55.89, 2.5, z), -PI * 0.5, 0.2, Color(0.12, 0.12, 0.14))
+		ground_room += 1
+	for z in [-20.0, -12.0, -4.0, 4.0, 12.0]:
+		_b(Vector3(0.35, 0.08, 1.5), Vector3(51.6, UPPER - 0.2, z), "glow")
+	_flight(0.0, -9.0, -17.0, 53.36)
+	_label("לגשר ולבניין 200: במדרגות", Vector3(55.9, 2.75, -7.6), -PI * 0.5, 0.24, Color(0.1, 0.25, 0.3))
+	_label("בניין 100  ·  קומת קרקע", Vector3(52.6, 2.75, 19.14), PI, 0.3, Color(0.1, 0.25, 0.3))
+	_span(49.4, 53.36, UPPER - 0.01, UPPER + 0.015, -27.6, 19.2, "terrazzo")
+	_span(53.36, 56.0, UPPER - 0.01, UPPER + 0.015, -27.6, -17.0, "terrazzo")
+	_span(53.36, 56.0, UPPER - 0.01, UPPER + 0.015, -9.0, 19.2, "terrazzo")
 	_span(49.4, 56.0, two - 0.04, two - 0.005, -27.6, 19.2, "int_wall")
 	_painted(55.96, 55.995, UPPER, -27.6, 19.2)
 	_painted(49.405, 49.44, UPPER, -27.6, -22.0)
@@ -1051,25 +1092,23 @@ func _park(parts: Dictionary, x: float, z: float, yaw: float, lean := 0.0) -> vo
 
 
 ## Motorcycles and scooters outside the fence, pupils' bicycles chained to it.
+## The motor ones can be ridden, so they are only listed here (see vehicles.gd).
 func _two_wheelers() -> void:
 	var bikes := [
-		TwoWheelers.enduro("car_white", "car_blue", true),  # TSX
-		TwoWheelers.enduro("car_red", "car_white", true),  # TSW
-		TwoWheelers.enduro("car_white", "car_red", false),  # DT50
-		TwoWheelers.scooter("car_green", true),  # Typhoon
-		TwoWheelers.scooter("car_red", false),  # Sanyang 50
-		TwoWheelers.enduro("car_blue", "car_white", true),
-		TwoWheelers.scooter("car_white", false),
-		TwoWheelers.scooter("car_trim", true),
+		{"kind": "big", "paint": "car_white", "accent": "car_blue", "square": true},  # TSX
+		{"kind": "big", "paint": "car_red", "accent": "car_white", "square": true},  # TSW
+		{"kind": "moped", "paint": "car_white", "accent": "car_red", "square": false},  # DT50
+		{"kind": "scooter", "paint": "car_green", "square": true},  # Typhoon
+		{"kind": "scooter", "paint": "car_red", "square": false},  # Sanyang 50
+		{"kind": "big", "paint": "car_blue", "accent": "car_white", "square": true},
+		{"kind": "scooter", "paint": "car_white", "square": false},
+		{"kind": "scooter", "paint": "car_trim", "square": true},
 	]
-	var z := FENCE_Z + 1.25
 	for i in bikes.size():
-		var x := 46.6 + i * 1.35
-		_park(bikes[i], x, z, _rng.randf_range(-0.12, 0.12), 0.08)
-		_shadow(x, z, 1.0, 2.3, 0.135)
-		var shape := BoxShape3D.new()
-		shape.size = Vector3(0.6, 1.1, 1.9)
-		_solid(shape, Transform3D(Basis(), Vector3(x, 0.65, z)), FENCE_LAYER)
+		bikes[i].pos = Vector3(46.6 + i * 1.35, 0.12, FENCE_Z + 1.25)
+		bikes[i].yaw = PI  # facing the street, ready to ride off
+		bikes[i].id = 20 + i
+		map_vehicles.append(bikes[i])
 	var paints := ["car_red", "car_blue", "car_green", "car_trim", "car_beige", "car_white"]
 	var frames := []
 	for paint in paints:
@@ -1087,24 +1126,13 @@ func _two_wheelers() -> void:
 	_solid(rack, Transform3D(Basis(), Vector3(28.0, 0.6, fz)), FENCE_LAYER)
 
 
-## Saloons of the period, parked along the school side.
+## Saloons of the period, parked along the school side. All can be driven.
 func _parked_cars() -> void:
 	var paints := ["car_white", "car_blue", "car_beige", "car_green", "car_white"]
-	var wheel := CarMesh.wheel()
 	var i := 0
 	for x in [-38.0, -31.0, 1.5, 9.5, 16.0, 22.0, 28.0, 49.0, 56.0]:
-		var place := Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(x, 0.0, CARS_Z))
-		var parts := CarMesh.body(paints[i % paints.size()])
-		for key in parts:
-			_add_mesh(parts[key], place, key)
-		for wx in [-CarMesh.WHEEL_X, CarMesh.WHEEL_X]:
-			for wz in [-CarMesh.WHEEL_Z, CarMesh.WHEEL_Z]:
-				for key in wheel:
-					_add_mesh(wheel[key], place * Transform3D(Basis(), Vector3(wx, CarMesh.WHEEL_R, wz)), key)
-		_shadow(x, CARS_Z, 5.4, 2.8, 0.035)
-		var shape := BoxShape3D.new()
-		shape.size = Vector3(4.2, 1.4, 1.8)
-		_solid(shape, Transform3D(Basis(), Vector3(x, 0.8, CARS_Z)), 1)
+		map_vehicles.append({"kind": "car", "paint": paints[i % paints.size()],
+			"pos": Vector3(x, 0.0, CARS_Z), "yaw": PI * 0.5, "id": 1 + i})
 		i += 1
 
 
@@ -1286,21 +1314,27 @@ func _stadium() -> void:
 			Vector3(c.x + cos(a) * 8.0, 0.028, c.y + sin(a) * 8.0), "frame")
 	_cyl(2.6, 0.01, Vector3(c.x, 0.014, c.y), "soil", 0, -1.0, 14)
 	# Stands: a low section and a deeper one, as in the photo.
-	_tribune(-170.0, -136.0, c.y + 35.0, 4)
-	_tribune(-136.0, -98.0, c.y + 35.0, 8)
-	# Fence round the ground and a belt of trees behind the far side.
-	_chain_run(-194.0, -194.0, -116.0, -38.0)
-	_chain_run(-194.0, -62.0, -116.0, -116.0)
-	_chain_run(-62.0, -62.0, -116.0, -38.0)
-	var x := -190.0
-	while x <= -66.0:
-		_broad_tree(x, -113.0 + _rng.randf_range(-1.2, 1.2), _rng.randf_range(2.6, 3.6))
-		x += 7.5
-	for z in [-104.0, -90.0, -60.0, -46.0]:
-		_broad_tree(-191.0, z, 2.8)
-		_broad_tree(-66.0, z - 3.0, 2.4)
+	# The gap between them is the way in from the school side.
+	_tribune(-40.0, -8.0, c.y + 35.0, 4)
+	_tribune(-4.0, 32.0, c.y + 35.0, 8)
 	_zone = ""
-	map_ovals = [[_oval(TRACK_OUT, 10), Color(0.62, 0.55, 0.50)], [_oval(TRACK_IN, 10), Color(0.32, 0.52, 0.26)]]
+	# Fence round the ground and a belt of trees behind the far side.
+	_chain_run(-194.0, -194.0, -117.0, 6.0)
+	_chain_run(-194.0, -103.0, -117.0, -117.0)
+	var z := -112.0
+	while z <= 0.0:
+		_broad_tree(-188.0 + _rng.randf_range(-1.2, 1.2), z, _rng.randf_range(2.6, 3.6))
+		z += 7.5
+	for x in [-182.0, -168.0, -132.0, -118.0]:
+		_broad_tree(x, 9.0, 2.6)
+	var outlines := []
+	for r in [TRACK_OUT, TRACK_IN]:
+		var outline := PackedVector2Array()
+		for p in _oval(r, 10):
+			var at := FIELD * Vector3(p.x, 0, p.y)
+			outline.append(Vector2(at.x, at.z))
+		outlines.append(outline)
+	map_ovals = [[outlines[0], Color(0.62, 0.55, 0.50)], [outlines[1], Color(0.32, 0.52, 0.26)]]
 
 
 ## Three red benches along the street side of the courtyard.

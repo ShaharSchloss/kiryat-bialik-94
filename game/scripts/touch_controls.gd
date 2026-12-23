@@ -30,7 +30,6 @@ var _player_at := Vector2.ZERO
 var _player_heading := 0.0
 var _camera_yaw := 0.0
 var _clock := 7.0 * 60.0 + 55.0
-var _radio_time := 0.0
 var _area_time := 6.0
 
 var _stick_finger := -1
@@ -40,6 +39,7 @@ var _look_finger := -1
 var _sprint_finger := -1
 var _driving := false
 var _near_car := false
+var _two_wheels := false
 var _help_time := 9.0
 var _font: Font
 
@@ -85,11 +85,8 @@ func set_view(at: Vector3, heading: float, camera_yaw: float) -> void:
 	_camera_yaw = camera_yaw
 
 
-func set_state(driving: bool, near_car: bool) -> void:
-	if driving and not _driving:
-		_radio_time = 4.0
-	elif not driving:
-		_radio_time = 0.0
+func set_state(driving: bool, near_car: bool, two_wheels := false) -> void:
+	_two_wheels = two_wheels
 	_driving = driving
 	_near_car = near_car
 
@@ -152,7 +149,6 @@ func _notification(what: int) -> void:
 
 func _process(delta: float) -> void:
 	_help_time = maxf(_help_time - delta, 0.0)
-	_radio_time = maxf(_radio_time - delta, 0.0)
 	_area_time = maxf(_area_time - delta, 0.0)
 	_clock = fmod(_clock + delta, 24.0 * 60.0)  # one game minute a second
 	queue_redraw()
@@ -165,9 +161,9 @@ func _draw() -> void:
 	draw_arc(origin, reach, 0.0, TAU, 48, Color(1, 1, 1, 0.55), 4.0, true)
 	draw_circle(origin + _stick_value * reach, 58.0 * _ui(), Color(1, 1, 1, 0.42))
 
-	_button(_sprint_center(), "בלם יד" if _driving else "ריצה", _sprint_finger != -1)
+	_button(_sprint_center(), ("בלם" if _two_wheels else "בלם יד") if _driving else "ריצה", _sprint_finger != -1)
 	if _driving or _near_car:
-		_button(_car_center(), "צא" if _driving else "היכנס", false)
+		_button(_car_center(), ("לרדת" if _two_wheels else "צא") if _driving else ("לרכוב" if _two_wheels else "היכנס"), false)
 
 	_centered("קריית ביאליק 94  ·  Lookdev  ·  FPS %d" % Engine.get_frames_per_second(),
 		Vector2(size.x * 0.5, 28.0), 18)
@@ -177,14 +173,12 @@ func _draw() -> void:
 	_radar(_radar_center(), RADAR_RADIUS * _ui())
 	_right("%02d:%02d" % [int(_clock / 60.0), int(_clock) % 60], Vector2(size.x - 24.0, 58.0), 46,
 		Color(0.98, 0.86, 0.45))
-	if _radio_time > 0.0:
-		_centered("רדיו ביאליק 94.0 FM", Vector2(size.x * 0.5, 74.0), 34, Color(0.55, 0.85, 1.0, minf(_radio_time, 1.0)))
 	if _area_time > 0.0:
 		_right("ניר עם, קריית ביאליק", Vector2(size.x - 30.0, size.y - 220.0), 34,
 			Color(1.0, 0.95, 0.85, minf(_area_time, 1.0)))
 	if size.y > size.x:
 		_centered("מומלץ לסובב את הטלפון לרוחב", Vector2(size.x * 0.5, RADAR_RADIUS * _ui() * 2.0 + 80.0), 40)
-	elif _help_time > 0.0 and _radio_time <= 0.0:
+	elif _help_time > 0.0:
 		_centered("אגודל שמאל: תנועה  ·  גרירה בצד ימין: מצלמה  ·  נגיעה ברדאר: מפה", Vector2(size.x * 0.5, 66.0), 22)
 	if _map_open:
 		_full_map()

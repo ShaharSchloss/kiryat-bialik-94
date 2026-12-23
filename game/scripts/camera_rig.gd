@@ -36,10 +36,11 @@ func snap_to(target: Node3D, new_yaw: float) -> void:
 
 
 func follow(target: Node3D, delta: float, is_car: bool) -> void:
+	var bike: bool = is_car and target.two_wheels()
 	_idle += delta
 	var size := get_viewport().get_visible_rect().size
 	_camera.keep_aspect = Camera3D.KEEP_WIDTH if size.y > size.x else Camera3D.KEEP_HEIGHT
-	_arm.spring_length = lerpf(_arm.spring_length, 6.8 if is_car else 4.2, 4.0 * delta)
+	_arm.spring_length = lerpf(_arm.spring_length, (5.0 if bike else 6.8) if is_car else 4.2, 4.0 * delta)
 	if is_car and _idle > 1.5 and absf(target.forward_speed()) > 1.0:
 		yaw = lerp_angle(yaw, target.rotation.y, 2.5 * delta)
 	var goal := target.global_position + Vector3(0, 1.9 if is_car else 1.6, 0)

@@ -53,11 +53,33 @@ static func _done(parts: Dictionary) -> Dictionary:
 	return out
 
 
-## Trail / enduro bike (TSX, TSW and DT50 families): tall, high front guard.
-static func enduro(paint: String, accent: String, square_lamp: bool) -> Dictionary:
+## A motorcycle or scooter from a vehicle spec, with or without its wheels.
+static func make(spec: Dictionary, with_wheels: bool) -> Dictionary:
+	if spec.kind == "scooter":
+		return scooter(spec.paint, spec.get("square", false), with_wheels)
+	return enduro(spec.paint, spec.accent, spec.get("square", false), with_wheels)
+
+
+## [z, radius, tyre] of the front and rear wheel.
+static func wheels(is_scooter: bool, rugged: bool) -> Array:
+	if is_scooter:
+		return [[-0.62, 0.23, 0.09 if rugged else 0.07], [0.56, 0.23, 0.10 if rugged else 0.075]]
+	return [[-0.70, 0.34, 0.075], [0.68, 0.31, 0.09]]
+
+
+## One wheel on its own, standing on y = 0 at z = 0.
+static func wheel(radius: float, tire: float) -> Dictionary:
 	var p := {}
-	_wheel(p, -0.70, 0.34, 0.075)
-	_wheel(p, 0.68, 0.31, 0.09)
+	_wheel(p, 0.0, radius, tire)
+	return _done(p)
+
+
+## Trail / enduro bike (TSX, TSW and DT50 families): tall, high front guard.
+static func enduro(paint: String, accent: String, square_lamp: bool, with_wheels := true) -> Dictionary:
+	var p := {}
+	if with_wheels:
+		for info in wheels(false, false):
+			_wheel(p, info[0], info[1], info[2])
 	for x in [-0.09, 0.09]:
 		_tube(p, "car_chrome", Vector3(x, 0.34, -0.70), Vector3(x, 1.03, -0.43), 0.028)
 		_tube(p, "car_trim", Vector3(x, 0.31, 0.68), Vector3(x * 0.8, 0.46, 0.12), 0.03)  # swingarm
@@ -90,11 +112,12 @@ static func enduro(paint: String, accent: String, square_lamp: bool) -> Dictiona
 
 
 ## 50 cc scooter. `rugged` gives the chunky Typhoon shape, else a rounder one.
-static func scooter(paint: String, rugged: bool) -> Dictionary:
+static func scooter(paint: String, rugged: bool, with_wheels := true) -> Dictionary:
 	var p := {}
 	var wide := 0.38 if rugged else 0.32
-	_wheel(p, -0.62, 0.23, 0.09 if rugged else 0.07)
-	_wheel(p, 0.56, 0.23, 0.10 if rugged else 0.075)
+	if with_wheels:
+		for info in wheels(true, rugged):
+			_wheel(p, info[0], info[1], info[2])
 	_box(p, "car_trim", Vector3(wide + 0.06, 0.08, 0.52), Vector3(0, 0.30, -0.08))  # floor
 	_box(p, paint, Vector3(wide, 0.66, 0.09), Vector3(0, 0.66, -0.40), 0.24)  # leg shield
 	_box(p, paint, Vector3(wide * 0.7, 0.16, 0.30), Vector3(0, 0.51, -0.62))  # front guard

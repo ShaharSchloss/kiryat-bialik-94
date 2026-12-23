@@ -79,7 +79,7 @@ func _check(label: String, ok: bool) -> void:
 func _run() -> void:
 	await _frames(40)
 	var player: Node3D = main.player
-	var car: Node3D = main.car
+	var car: Node3D = main.car  # changes when another vehicle is taken
 	var size: Vector2 = main.controls.size
 	await _shot("01_start")
 
@@ -215,24 +215,93 @@ func _run() -> void:
 	await _frames(30)
 	await _shot("26_club_poufs")
 
-	# Out to the football ground, past the court, and up the stand.
+	# Out to the football ground: past the court and through the gap in the stands.
 	player.global_position = Vector3(-69.0, 0.2, -35.0)
-	await _walk_route([Vector3(-86.0, 0, -37.0), Vector3(-92.0, 0, -52.0), Vector3(-108.0, 0, -66.0)], 1500)
+	await _walk_route([Vector3(-90.0, 0, -40.0), Vector3(-99.0, 0, -52.0), Vector3(-115.0, 0, -52.0),
+		Vector3(-135.0, 0, -56.0)], 1500)
 	_check("walks to the football pitch (x %.1f z %.1f)" % [player.global_position.x, player.global_position.z],
-		player.global_position.x < -105.0 and player.global_position.z < -62.0)
-	main.camera_rig.yaw = PI * 0.42
+		player.global_position.x < -127.0)
+	main.camera_rig.yaw = 0.0
 	await _frames(40)
 	await _shot("27_pitch")
-	player.global_position = Vector3(-120.0, 0.2, -50.0)
-	await _walk_route([Vector3(-120.0, 0, -39.6)], 700)
+	player.global_position = Vector3(-116.0, 0.2, -70.0)
+	await _walk_route([Vector3(-104.6, 0, -70.0)], 700)
 	_check("climbs the stand (y %.2f)" % player.global_position.y, player.global_position.y > 2.6)
-	main.camera_rig.yaw = 0.25
+	main.camera_rig.yaw = PI * 0.62
 	await _frames(40)
 	await _shot("28_tribune_top")
-	player.global_position = Vector3(-88.0, 0.2, -58.0)
-	main.camera_rig.yaw = PI * 0.33
+	player.global_position = Vector3(-114.0, 0.2, -20.0)
+	main.camera_rig.yaw = PI * 0.12
 	await _frames(40)
 	await _shot("29_tribune_side")
+
+	# Building 100: in through the door, up the stairs, over the bridge to 200.
+	player.global_position = Vector3(45.0, 0.2, -4.8)
+	main.camera_rig.yaw = -PI * 0.5
+	await _frames(40)
+	await _shot("31_door100")
+	await _walk_route([Vector3(51.0, 0, -4.8)])
+	_check("enters building 100 by the door (x %.1f)" % player.global_position.x, player.global_position.x > 50.0)
+	main.camera_rig.yaw = -0.35
+	await _frames(30)
+	await _shot("32_lobby100")
+	await _walk_route([Vector3(54.6, 0, -7.4), Vector3(54.6, 0, -18.2)])
+	_check("climbs the stairs in building 100 (y %.2f)" % player.global_position.y,
+		absf(player.global_position.y - 3.4) < 0.2)
+	await _walk_route([Vector3(52.0, 0, -20.2), Vector3(40.0, 0, -20.2), Vector3(21.0, 0, -20.2)])
+	_check("crosses to building 200 (x %.1f y %.2f)" % [player.global_position.x, player.global_position.y],
+		player.global_position.x < 24.0 and absf(player.global_position.y - 3.4) < 0.2)
+
+	# A motorcycle: get on, ride off, get off.
+	var button := Vector2(size.x - 332, size.y - 112)
+	player.global_position = Vector3(52.0, 0.2, 28.0)
+	await _frames(20)
+	_check("motorcycle button offered", main.can_enter_car())
+	_touch(2, button, true)
+	_touch(2, button, false)
+	await _frames(10)
+	_check("gets on a motorcycle", main.driving and main.car.two_wheels())
+	_check("other vehicles stay parked (%d)" % main.vehicles.parked.size(), main.vehicles.parked.size() == 17)
+	var bike_start: Vector3 = main.car.global_position
+	_touch(0, Vector2(200, size.y - 200), true)
+	_drag(0, Vector2(200, size.y - 340), Vector2(0, -140))
+	await _frames(40)
+	await _shot("33_riding")
+	await _frames(30)
+	_touch(0, Vector2(200, size.y - 340), false)
+	_check("motorcycle rides off (%.1f m)" % main.car.global_position.distance_to(bike_start),
+		main.car.global_position.distance_to(bike_start) > 3.0)
+	await _frames(150)
+	_touch(2, button, true)
+	_touch(2, button, false)
+	await _frames(10)
+	_check("gets off the motorcycle", not main.driving and player.visible)
+	await _shot("34_parked_bike")
+
+	# A parked car.
+	player.global_position = Vector3(49.0, 0.2, 32.6)
+	await _frames(20)
+	_check("parked car button offered", main.can_enter_car())
+	_touch(2, button, true)
+	_touch(2, button, false)
+	await _frames(10)
+	_check("gets into a parked car", main.driving and not main.car.two_wheels()
+		and absf(main.car.global_position.x - 49.0) < 1.0)
+	_check("the motorcycle is left behind (%d)" % main.vehicles.parked.size(), main.vehicles.parked.size() == 17)
+	var car_from: Vector3 = main.car.global_position
+	_touch(0, Vector2(200, size.y - 200), true)
+	_drag(0, Vector2(200, size.y - 340), Vector2(0, -140))
+	await _frames(40)
+	await _shot("35_parked_car_driving")
+	await _frames(30)
+	_touch(0, Vector2(200, size.y - 340), false)
+	_check("parked car drives (%.1f m)" % main.car.global_position.distance_to(car_from),
+		main.car.global_position.distance_to(car_from) > 3.0)
+	await _frames(150)
+	_touch(2, button, true)
+	_touch(2, button, false)
+	await _frames(10)
+	_check("gets out of it", not main.driving and player.visible)
 
 	# Building 400's signs.
 	player.global_position = Vector3(-61.0, 0.2, 21.0)
@@ -282,7 +351,13 @@ func _run() -> void:
 	cam.queue_free()
 	await _frames(5)
 
-	player.global_position = car.global_position + Vector3(0, 0, 2.2)
+	car = main.car
+	# A clear stretch of road, away from the parked vehicles.
+	car.global_position = Vector3(-80.0, 0.1, 33.7)
+	car.rotation.y = PI * 0.5
+	car.velocity = Vector3.ZERO
+	await _frames(5)
+	player.global_position = car.global_position + car.global_transform.basis.x * 2.2 + Vector3(0, 0.2, 0)
 	await _frames(10)
 	_check("enter button offered next to car", main.can_enter_car())
 	_touch(2, Vector2(size.x - 332, size.y - 112), true)

@@ -3,6 +3,7 @@ extends Node3D
 ## in small groups, two pass a ball on the court. No physics, so they are cheap.
 
 const Character := preload("res://scripts/character.gd")
+const CampusBuilder := preload("res://scripts/campus_builder.gd")
 
 var _people: Array = []
 var _walkers: Array = []
@@ -98,20 +99,22 @@ func build() -> void:
 		"hair": Color(0.35, 0.34, 0.33), "bag": null})
 	_players = [_stand(Vector3(-90, 0, -16), Vector3(-82, 0, -9)), _stand(Vector3(-82, 0, -9), Vector3(-90, 0, -16))]
 	# The football ground: runners on the track, a kick-about and a few on the stands.
+	# Positions are given in the field's own frame and turned with it.
+	var f := func(x: float, z: float, y := 0.0) -> Vector3: return CampusBuilder.FIELD * Vector3(x, y, z)
 	var lap := []
 	for i in 24:
 		var a := -PI * 0.5 + PI * (i % 12) / 11.0 + (0.0 if i < 12 else PI)
 		var end := 28.5 if i < 12 else -28.5
-		lap.append(Vector3(-130.0 + end + cos(a) * 25.7, 0, -80.0 + sin(a) * 25.7))
+		lap.append(f.call(end + cos(a) * 25.7, sin(a) * 25.7))
 	var first := _people.size()
 	for i in 3:
 		_walk(lap, 3.4 + i * 0.4)
 		_walkers[-1].run = true
-	var kickers := [_stand(Vector3(-139, 0, -84), Vector3(-126, 0, -76)), _stand(Vector3(-126, 0, -76), Vector3(-139, 0, -84))]
-	_stand(Vector3(-163, 0, -80), Vector3(-150, 0, -80))
-	for seat in [[-118.0, 2], [-116.8, 2], [-109.0, 5], [-152.0, 1]]:
+	var kickers := [_stand(f.call(-9, -4), f.call(4, 4)), _stand(f.call(4, 4), f.call(-9, -4))]
+	_stand(f.call(-33, 0), f.call(-20, 0))
+	for seat in [[12.0, 2], [13.2, 2], [21.0, 5], [-22.0, 1]]:
 		var step: int = seat[1]
-		_stand(Vector3(seat[0], (step + 1) * 0.42, -45.0 + step * 0.8 + 0.45), Vector3(seat[0], 0, -80))
+		_stand(f.call(seat[0], 35.0 + step * 0.8 + 0.45, (step + 1) * 0.42), f.call(seat[0], 0.0))
 	for i in range(first, _people.size()):
 		for node in _people[i].root.find_children("*", "MeshInstance3D", true, false):
 			if node.visibility_range_end > 30.0:
