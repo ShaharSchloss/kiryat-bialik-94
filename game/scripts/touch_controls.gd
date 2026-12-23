@@ -4,6 +4,8 @@ extends Control
 ## labelled map when tapped.
 
 signal action_pressed
+signal action_released
+signal match_pressed
 signal voice_pressed
 signal look_dragged(relative: Vector2)
 ## Pinch or mouse wheel: above 1 moves the camera away, below 1 closer.
@@ -56,6 +58,9 @@ var _driving := false
 var _near_car := false
 var _can_talk := false
 var _talking := false
+## The finger holding the action button, and the match button's words.
+var _action_finger := -1
+var _match_label := ""
 ## Shown on the voice switch; main.gd keeps it in step with the saved choice.
 var voice_muted := false
 var _speech := ""
@@ -137,6 +142,16 @@ func _voice_rect() -> Rect2:
 	return Rect2(Vector2(size.x - box.x - 18.0, 72.0), box)
 
 
+## "1 על 1" while on the court, "יציאה" during a match; empty to hide it.
+func set_match(label: String) -> void:
+	_match_label = label
+
+
+func _match_rect() -> Rect2:
+	var box := Vector2(172.0, 58.0) * _ui()
+	return Rect2(Vector2(size.x - box.x - 18.0, 72.0 + 46.0 * _ui() + 14.0), box)
+
+
 func _sprint_center() -> Vector2:
 	return size - Vector2(130.0, 138.0) * _ui()
 
@@ -156,7 +171,10 @@ func _input(event: InputEvent) -> void:
 				_map_open = true
 			elif _voice_rect().has_point(pos):
 				voice_pressed.emit()
+			elif not _match_label.is_empty() and _match_rect().has_point(pos):
+				match_pressed.emit()
 			elif (_driving or _near_car or _can_talk or _has_ball) and pos.distance_to(_car_center()) <= BUTTON_RADIUS * _ui() * 1.15:
+				_action_finger = event.index
 				action_pressed.emit()
 			elif pos.distance_to(_sprint_center()) <= BUTTON_RADIUS * _ui() * 1.15:
 				_sprint_finger = event.index
@@ -177,8 +195,11 @@ func _input(event: InputEvent) -> void:
 		zoomed.emit(0.9 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.1)
 	elif event is InputEventMagnifyGesture:  # a trackpad pinch
 		zoomed.emit(1.0 / maxf(event.factor, 0.1))
-	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E:
-		action_pressed.emit()
+	elif event is InputEventKey and not event.echo and event.physical_keycode == KEY_E:
+		if event.pressed:
+			action_pressed.emit()
+		else:
+			action_released.emit()
 
 
 ## Where the joystick is drawn when no finger is on it.
@@ -224,7 +245,10 @@ func _drag_free(index: int, pos: Vector2, relative: Vector2) -> void:
 
 
 func _release(index: int) -> void:
-	if index == _stick_finger:
+	if index == _action_finger:
+		_action_finger = -1
+		action_released.emit()
+	elif index == _stick_finger:
 		_stick_finger = -1
 		_stick_value = Vector2.ZERO
 	elif _free.has(index):
@@ -236,7 +260,7 @@ func _release(index: int) -> void:
 func _notification(what: int) -> void:
 	# A backgrounded tab never delivers the finger-up events.
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
-		for index in [_stick_finger, _sprint_finger] + _free.keys():
+		for index in [_stick_finger, _sprint_finger, _action_finger] + _free.keys():
 			_release(index)
 
 
@@ -274,6 +298,13 @@ func _draw() -> void:
 	plate.bg_color = Color(0.07, 0.05, 0.06, 0.62)
 	plate.set_corner_radius_all(14)
 	draw_style_box(plate, voice)
+	if not _match_label.is_empty():
+		var go := _match_rect()
+		var panel := StyleBoxFlat.new()
+		panel.bg_color = Color(0.85, 0.42, 0.10, 0.85)
+		panel.set_corner_radius_all(16)
+		draw_style_box(panel, go)
+		_centered(_match_label, go.get_center() + Vector2(0, 11.0 * _ui()), int(32 * _ui()))
 	_centered("קול: כבוי" if voice_muted else "קול: פועל", voice.get_center() + Vector2(0, 9.0 * _ui()),
 		int(26 * _ui()), Color(0.75, 0.73, 0.70) if voice_muted else Color(0.98, 0.93, 0.80))
 	if _area_time > 0.0:

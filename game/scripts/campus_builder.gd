@@ -26,6 +26,7 @@ const UPPER := FLOOR_H  # first floor and terrace level
 ## on +Z, then placed by FIELD: long side along world Z, stands towards the school.
 ## Proportions come from today's aerial photo of the school's track.
 const Hood := preload("res://scripts/neighbourhood.gd")
+const Basketball := preload("res://scripts/basketball.gd")
 const PITCH := Vector2.ZERO
 const FIELD := Transform3D(Basis(Vector3(0, 0, -1), Vector3.UP, Vector3(1, 0, 0)), Vector3(-145.0, 0, -58.0))
 const PITCH_S := 28.5
@@ -165,6 +166,7 @@ func _campus_materials() -> void:
 	_mats["awning"] = _flat(Color(0.16, 0.34, 0.62), 0.7)
 	_mats["flower"] = _flat(Color(0.82, 0.12, 0.42), 0.9)
 	_mats["terracotta"] = _flat(Color(0.58, 0.28, 0.16), 0.9)
+	_mats["court_key"] = _flat(Color(0.40, 0.17, 0.13), 0.95)
 	_mats["grass"] = _image("turf", 2.6, 1.0, Color(0.9, 0.9, 0.8))
 	_mats["sign_dark"] = _flat(Color(0.05, 0.05, 0.07), 0.6)
 	_mats["flag_blue"] = _flat(Color(0.04, 0.16, 0.60), 0.8)
@@ -1153,26 +1155,79 @@ func _courtyard() -> void:
 
 ## A plain court, as it was before today's coloured surfaces, south-east of the
 ## buildings. Its exact distance and size are assumptions.
+## A straight painted line on the court.
+func _court_line(a: Vector2, b: Vector2, width := 0.07) -> void:
+	var mid := (a + b) * 0.5
+	_b(Vector3(a.distance_to(b) + width * 0.5, 0.01, width), Vector3(mid.x, 0.027, mid.y), "frame", 0,
+		atan2(a.y - b.y, b.x - a.x))
+
+
+func _court_arc(centre: Vector2, radius: float, from: float, to: float, dashed := false) -> void:
+	var steps := maxi(8, int(radius * absf(to - from) / 0.35))
+	for i in steps:
+		if dashed and i % 2 == 1:
+			continue
+		var a := lerpf(from, to, i / float(steps))
+		var b := lerpf(from, to, (i + 1) / float(steps))
+		_court_line(centre + Vector2.from_angle(a) * radius, centre + Vector2.from_angle(b) * radius)
+
+
+## Markings to the FIBA measures of the early 1990s: a 28 x 15 m court, the
+## trapezoid key and the three-point line at 6.25 m (see basketball.gd).
 func _sports_court() -> void:
 	_span(-100.0, -72.0, 0.0, 0.02, -34.0, 8.0, "asphalt")
-	var mid_x := -86.0
-	var mid_z := -13.0
-	var x0 := mid_x - 8.0
-	var x1 := mid_x + 8.0
-	var z0 := mid_z - 14.0
-	var z1 := mid_z + 14.0
-	for line in [[x0, x1, z0, z0], [x0, x1, z1, z1], [x0, x0, z0, z1], [x1, x1, z0, z1], [x0, x1, mid_z, mid_z],
-			[mid_x - 2.4, mid_x - 2.4, z0, z0 + 5.8], [mid_x + 2.4, mid_x + 2.4, z0, z0 + 5.8],
-			[mid_x - 2.4, mid_x + 2.4, z0 + 5.8, z0 + 5.8], [mid_x - 2.4, mid_x - 2.4, z1 - 5.8, z1],
-			[mid_x + 2.4, mid_x + 2.4, z1 - 5.8, z1], [mid_x - 2.4, mid_x + 2.4, z1 - 5.8, z1 - 5.8]]:
-		_span(line[0] - 0.05, line[1] + 0.05, 0.02, 0.03, line[2] - 0.05, line[3] + 0.05, "frame")
-	for end in [[z0 - 0.8, 1.0], [z1 + 0.8, -1.0]]:
-		var pz: float = end[0]
-		var inward: float = end[1]
-		_cyl(0.1, 3.3, Vector3(mid_x, 1.65, pz), "fence", 1)
-		_b(Vector3(0.08, 0.08, 0.9), Vector3(mid_x, 3.2, pz + inward * 0.45), "fence")
-		_b(Vector3(1.8, 1.05, 0.08), Vector3(mid_x, 3.35, pz + inward * 0.95), "frame")
-		_b(Vector3(0.45, 0.05, 0.45), Vector3(mid_x, 3.05, pz + inward * 1.22), "terracotta")
+	var centre := Basketball.MID
+	var half := Vector2(Basketball.HALF_WIDTH, Basketball.HALF_LENGTH)
+	var paint := _tool("court_key")
+	for side in [-1.0, 1.0]:
+		_court_line(centre + Vector2(side * half.x, -half.y), centre + Vector2(side * half.x, half.y))
+		_court_line(centre + Vector2(-half.x, side * half.y), centre + Vector2(half.x, side * half.y))
+	_court_line(centre - Vector2(half.x, 0), centre + Vector2(half.x, 0))
+	_court_arc(centre, Basketball.CIRCLE, 0.0, TAU)
+	for which in 2:
+		var into := -1.0 if which == 1 else 1.0
+		var line := centre.y - into * half.y
+		var rim := Basketball.rim_of(which)
+		var basket := Vector2(rim.x, rim.z)
+		var base := Basketball.KEY_BASE
+		var top := Basketball.KEY_TOP
+		var throw := line + into * Basketball.KEY_LENGTH
+		var key := [Vector3(centre.x - base, 0.023, line), Vector3(centre.x + base, 0.023, line),
+			Vector3(centre.x + top, 0.023, throw), Vector3(centre.x - top, 0.023, throw)]
+		if which == 0:
+			key.reverse()
+		Geo.quad(paint, key, [Vector3.UP, Vector3.UP, Vector3.UP, Vector3.UP],
+			[Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)])
+		for side in [-1.0, 1.0]:
+			_court_line(Vector2(centre.x + side * base, line), Vector2(centre.x + side * top, throw))
+			# The marks where players line up for a free throw.
+			for out in [1.75, 2.6, 3.45, 4.3]:
+				var x: float = centre.x + side * lerpf(base, top, out / Basketball.KEY_LENGTH)
+				_court_line(Vector2(x, line + into * out), Vector2(x + side * 0.22, line + into * out))
+			# Three points: straight by the corners, then the arc.
+			_court_line(Vector2(basket.x + side * Basketball.ARC, line), Vector2(basket.x + side * Basketball.ARC, basket.y))
+		_court_line(Vector2(centre.x - top, throw), Vector2(centre.x + top, throw))
+		var front := PI * 0.5 * into  # the angle towards the half-way line
+		_court_arc(basket, Basketball.ARC, front - PI * 0.5, front + PI * 0.5)
+		_court_arc(Vector2(centre.x, throw), Basketball.CIRCLE, front - PI * 0.5, front + PI * 0.5)
+		_court_arc(Vector2(centre.x, throw), Basketball.CIRCLE, front + PI * 0.5, front + PI * 1.5, true)
+		# Post behind the end line, board 1.2 m in, ring 3.05 m up.
+		var post := line - into * 0.6
+		var board := line + into * Basketball.BOARD_FROM_END
+		_cyl(0.1, 3.4, Vector3(centre.x, 1.7, post), "fence", 1)
+		_b(Vector3(0.1, 0.1, absf(board - post)), Vector3(centre.x, 3.35, (board + post) * 0.5), "fence")
+		_b(Vector3(1.8, 1.05, 0.05), Vector3(centre.x, 3.42, board - into * 0.025), "frame")
+		# The painted square on the board.
+		for edge in [[0.0, 3.05, 0.6, 0.05], [0.0, 3.5, 0.6, 0.05], [-0.3, 3.27, 0.05, 0.5], [0.3, 3.27, 0.05, 0.5]]:
+			_b(Vector3(edge[2], edge[3], 0.012), Vector3(centre.x + edge[0], edge[1], board + into * 0.008), "terracotta")
+		_b(Vector3(0.1, 0.04, 0.2), Vector3(centre.x, 3.05, board + into * 0.1), "terracotta")
+		for k in 12:  # the ring, 45 cm across
+			var a := TAU * k / 12.0
+			_b(Vector3(0.125, 0.025, 0.025), Vector3(basket.x + cos(a) * 0.225, 3.05, basket.y + sin(a) * 0.225),
+				"terracotta", 0, -a - PI * 0.5)
+		for k in 8:
+			var a := TAU * k / 8.0
+			_b(Vector3(0.012, 0.38, 0.012), Vector3(basket.x + cos(a) * 0.17, 2.85, basket.y + sin(a) * 0.17), "frame")
 	# Low chain fence on three sides, open towards the school.
 	for run in [[-100.0, -100.0, -34.0, 8.0], [-100.0, -72.0, -34.0, -34.0], [-100.0, -72.0, 8.0, 8.0]]:
 		var along_x: bool = run[2] == run[3]

@@ -947,6 +947,18 @@ static func swing(parts: Dictionary, phase: float, amount: float) -> void:
 	skeleton.set_bone_pose_position(HIPS, BONES[HIPS][1] + Vector3(0, absf(cos(phase)) * amount * 0.045 - amount * 0.02, 0))
 
 
+## In the air with both arms up: a shot or a block.
+static func jumpshot(parts: Dictionary) -> void:
+	swing(parts, 0.0, 0.0)
+	var skeleton: Skeleton3D = parts.skeleton
+	for side in [-1.0, 1.0]:
+		var left: bool = side < 0
+		_turn(skeleton, ARM_L if left else ARM_R, 2.75, 0.12 * side)
+		_turn(skeleton, FORE_L if left else FORE_R, 0.45, -0.10 * side)
+		_turn(skeleton, THIGH_L if left else THIGH_R, 0.22, 0.02 * side)
+		_turn(skeleton, SHIN_L if left else SHIN_R, -0.45)
+
+
 ## Standing and telling something: a nod and a hand that moves with the words.
 static func talk(parts: Dictionary, time: float) -> void:
 	swing(parts, 0.0, 0.0)

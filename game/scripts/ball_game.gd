@@ -11,7 +11,7 @@ const GRAVITY := 11.0
 ## Walk-in areas [x0, x1, z0, z1]; the ball stays inside them.
 const AREAS := [[-168.0, -122.0, -97.0, -19.0], [-99.5, -72.5, -33.5, 7.5]]
 const RADIUS := [0.14, 0.13]
-const HOOPS := [Vector3(-86.0, 3.05, -26.58), Vector3(-86.0, 3.05, 0.58)]
+const HOOPS := [Vector3(-86.0, 3.05, -25.425), Vector3(-86.0, 3.05, -0.575)]
 ## Goal mouths: z of the line, and which way is into the net. Centred on x -145.
 const GOALS := [[-94.0, -1.0], [-22.0, 1.0]]
 const GOAL_X := -145.0
@@ -259,7 +259,7 @@ func _rings(before: Vector3) -> void:
 			elif miss < 0.38:  # off the ring
 				_vel = Vector3((cross.x - hoop.x) * 7.0, 3.0, (cross.z - hoop.z) * 7.0)
 				_pos.y = hoop.y
-		var board := hoop.z + (-0.27 if i == 0 else 0.27)
+		var board := hoop.z + (-0.375 if i == 0 else 0.375)
 		if (before.z - board) * (_pos.z - board) < 0.0 and absf(_pos.x - hoop.x) < 0.9 \
 				and _pos.y > 2.82 and _pos.y < 3.9:
 			_pos.z = before.z

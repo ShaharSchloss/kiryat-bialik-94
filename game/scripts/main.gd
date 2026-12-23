@@ -11,6 +11,7 @@ const MapBuilder := preload("res://scripts/map_builder.gd")
 const Students := preload("res://scripts/students.gd")
 const Talk := preload("res://scripts/talk.gd")
 const BallGame := preload("res://scripts/ball_game.gd")
+const Basketball := preload("res://scripts/basketball.gd")
 
 ## Written by tools/osm_to_map.py. Without it the hand-built ORT campus is used.
 const MAP_PATH := "res://map/area.json"
@@ -24,6 +25,8 @@ var controls: Control
 var driving := false
 var on_map := false
 var world: Node3D
+## The one-against-one basketball match.
+var match_ball: Node
 var students: Node3D
 var talk: Node
 var game: Node
@@ -52,6 +55,10 @@ func _ready() -> void:
 		game.name = "BallGame"
 		game.students = students
 		add_child(game)
+		match_ball = Basketball.new()
+		match_ball.name = "Basketball"
+		match_ball.students = students
+		add_child(match_ball)
 
 	player = Player.new()
 	player.name = "Player"
@@ -88,6 +95,8 @@ func _ready() -> void:
 		controls.hood_places = world.hood_places
 	layer.add_child(controls)
 	controls.action_pressed.connect(act)
+	controls.action_released.connect(action_ended)
+	controls.match_pressed.connect(toggle_match)
 	controls.look_dragged.connect(camera_rig.add_look)
 	controls.zoomed.connect(camera_rig.zoom_by)
 	if talk:
@@ -141,7 +150,9 @@ func can_enter_car() -> bool:
 ## The one action button: kick or shoot with the ball, else talk to whoever is
 ## closest, else the vehicle.
 func act() -> void:
-	if game and game.holding:
+	if match_ball and match_ball.active:
+		match_ball.press()
+	elif game and game.holding:
 		game.strike(player)
 	elif _listener >= 0:
 		talk.say(_listener, player.global_position)
@@ -153,6 +164,46 @@ func toggle_voice() -> void:
 	if talk:
 		talk.toggle_mute()
 		controls.voice_muted = talk.muted
+
+
+func action_ended() -> void:
+	if match_ball:
+		match_ball.release()
+
+
+## The "one against one" and "leave" button.
+func toggle_match() -> void:
+	if match_ball.active:
+		match_ball.stop()
+		camera_rig.yaw = player.rotation.y
+	elif not driving and game.sport == BallGame.BASKETBALL:
+		if talk:
+			talk.stop()
+		game.stop()
+		match_ball.start(player)
+		camera_rig.yaw = match_ball.camera_yaw()
+
+
+## A match takes over the walking, the camera and the buttons.
+func _play_match(move: Vector2, delta: float) -> void:
+	var input := move if match_ball.frozen <= 0.0 and match_ball.button_label() != "שוב" else Vector2.ZERO
+	if match_ball.button_label() == "שוב" or player.is_jumping():
+		input = Vector2.ZERO
+	player.walk(input, match_ball.camera_yaw(), controls.sprint_held(), delta)
+	match_ball.update(delta)
+	var rim: Vector3 = match_ball.rim()
+	var into: float = match_ball.inward()
+	var at := player.global_position
+	camera_rig.watch(Vector3(lerpf(rim.x, at.x, 0.45), 6.2, rim.z + into * 13.6),
+		Vector3(lerpf(rim.x, at.x, 0.6), 0.6, rim.z + into * 4.2), delta)
+	player.show_body(true)
+	controls.set_view(player.global_position, player.rotation.y, match_ball.camera_yaw())
+	controls.set_state(false, false)
+	controls.set_talk(false, false, "", Vector2(-1, -1))
+	controls.set_game(true, match_ball.button_label(), match_ball.score_text(), match_ball.flash)
+	controls.set_others(students.positions(), Vector2(car.global_position.x, car.global_position.z),
+		player.global_position.y)
+	_listener = -1
 
 
 ## Who the button would talk to: someone nearer than any vehicle in reach.
@@ -230,6 +281,11 @@ func _is_free(spot: Vector3) -> bool:
 
 func _physics_process(delta: float) -> void:
 	var move: Vector2 = controls.move_vector()
+	if match_ball and match_ball.active:
+		car.drive(0.0, 0.0, false, delta)
+		_play_match(move, delta)
+		controls.set_match("יציאה")
+		return
 	if driving:
 		car.drive(-move.y, move.x, controls.sprint_held(), delta)
 		player.global_position = car.global_position
@@ -251,6 +307,7 @@ func _physics_process(delta: float) -> void:
 		if game.holding:
 			_listener = -1
 		controls.set_game(game.holding, game.label(), game.score_text(), game.flash)
+		controls.set_match("1 על 1" if game.sport == BallGame.BASKETBALL and not driving else "")
 	if talk:
 		talk.update(player.global_position, delta)
 		var anchor := Vector2(-1, -1)

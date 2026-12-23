@@ -529,6 +529,7 @@ func _run() -> void:
 	_check("button exits car", not main.driving and player.visible)
 
 	await _neighbourhood()
+	await _one_on_one()
 
 	print("FAILURES: %d" % failures)
 	quit(1 if failures > 0 else 0)
@@ -616,3 +617,73 @@ func _neighbourhood() -> void:
 	_touch(3, size * 0.5, false)
 	await _frames(5)
 	_check("tap closes it", not main.controls._map_open)
+
+
+const Basketball := preload("res://scripts/basketball.gd")
+
+
+func _tap(at: Vector2) -> void:
+	_touch(2, at, true)
+	_touch(2, at, false)
+
+
+## One against one on the court.
+func _one_on_one() -> void:
+	var player: CharacterBody3D = main.player
+	var ball: Node = main.match_ball
+	_check("three points only beyond the arc", Basketball.beyond_arc(Vector3(-86.0, 0, -8.0), 1)
+		and not Basketball.beyond_arc(Vector3(-86.0, 0, -5.0), 1) and Basketball.beyond_arc(Vector3(-79.4, 0, 0.5), 1)
+		and not Basketball.beyond_arc(Vector3(-80.0, 0, 0.5), 1))
+	_check("a shot released at the top of the jump is steadier",
+		Basketball.spread_of(6.0, 0.35, 0.0, false) < Basketball.spread_of(6.0, 0.7, 0.0, false)
+		and Basketball.spread_of(6.0, 0.35, 0.0, false) < Basketball.spread_of(6.0, 0.35, 1.0, false))
+	player.global_position = Vector3(-86.0, 0.2, -5.0)
+	await _frames(30)
+	_check("a match is offered on the court", main.controls._match_label == "1 על 1")
+	_tap(main.controls._match_rect().get_center())
+	await _frames(20)
+	_check("the match starts with the ball in your hands", ball.active and ball.owner_of_ball == 0
+		and ball.button_label() == "זריקה" and main.controls._match_label == "יציאה")
+	await _shot("53_match")
+	ball._rng.seed = 7
+	var scored := 0
+	for attempt in 8:
+		ball._next_attack = 0
+		ball._check_ball()
+		ball._pair[0].root.position += Vector3(5.0, 0, 0)
+		await _frames(1)
+		main.act()
+		for i in 21:
+			await physics_frame
+		ball.release()
+		for i in 150:
+			await physics_frame
+			if ball.score[0] > 0:
+				break
+		scored += ball.score[0]
+		ball.score = [0, 0]
+		ball._pause = 0.0
+	_check("open shots from the arc go in now and then (%d points from 8)" % scored, scored >= 4 and scored < 24)
+	ball.restart()
+	ball._next_attack = 1
+	ball._check_ball()
+	player.global_position = Vector3(-80.0, 0.2, -12.0)
+	for i in 1200:
+		await physics_frame
+		if ball.score[1] > 0:
+			break
+	_check("the opponent attacks and scores on an open court", ball.score[1] >= 2)
+	ball.score = [10, 0]
+	ball._last = 0
+	ball._points = 2
+	ball._made()
+	await _frames(3)
+	_check("reaching %d ends the match" % Basketball.TARGET, ball.over and ball.button_label() == "שוב" and ball.flash == "ניצחון!")
+	await _shot("54_match_won")
+	main.act()
+	await _frames(3)
+	_check("and a new one can be started", not ball.over and ball.score == [0, 0])
+	_tap(main.controls._match_rect().get_center())
+	await _frames(20)
+	_check("leaving gives back the walking and the casual game", not ball.active and main.game.sport == 1
+		and main.controls._match_label == "1 על 1")

@@ -43,6 +43,19 @@ func set_enabled(on: bool) -> void:
 	collision_mask = (1 | 2 | 8 | 16 | 32) if on else 0
 
 
+## Off the ground for a shot or a block; only the figure rises.
+func set_jump(height: float) -> void:
+	_body.position.y = height
+
+
+func is_jumping() -> bool:
+	return _body.position.y > 0.01
+
+
+func reach_up() -> void:
+	Character.jumpshot(_parts)
+
+
 ## `input` is the joystick vector (y negative = forward), relative to the camera.
 func walk(input: Vector2, camera_yaw: float, running: bool, delta: float) -> void:
 	var dir := Vector3(input.x, 0, input.y).rotated(Vector3.UP, camera_yaw)
