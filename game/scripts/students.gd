@@ -12,6 +12,10 @@ var _players: Array = []
 var _kickers: Array = []
 var _football: MeshInstance3D
 var _time := 0.0
+## Who is being talked to (-1 nobody) and whom they face.
+var _talking := -1
+var _talk_at := Vector3.ZERO
+var _talk_time := 0.0
 var _rng := RandomNumberGenerator.new()
 var _shadow_mesh: PlaneMesh
 var _shadow_mat: StandardMaterial3D
@@ -51,6 +55,7 @@ func _spawn(look: Dictionary, at: Vector3) -> Dictionary:
 	root.add_child(blob)
 	Character.swing(person, 0.0, 0.0)
 	add_child(root)
+	person.kind = "student"
 	_people.append(person)
 	return person
 
@@ -92,16 +97,18 @@ func build() -> void:
 	_walk([v.call(52.5, 16, 3.4), v.call(52.5, -25, 3.4)], 1.2)
 	_stand(v.call(27.2, 13.5), v.call(27.2, 12.0))
 	# A teacher in the teachers' room.
-	_stand(v.call(4.8, -28.4), v.call(3.6, -29.8), {"shirt": Color(0.55, 0.30, 0.40), "pants": Color(0.14, 0.13, 0.15),
+	var teacher := _stand(v.call(4.8, -28.4), v.call(3.6, -29.8), {"shirt": Color(0.55, 0.30, 0.40), "pants": Color(0.14, 0.13, 0.15),
 		"hair": Color(0.30, 0.22, 0.16), "long_hair": true, "skirt": true, "bag": null, "top": 1, "face": 2, "hair_style": 4})
+	teacher.kind = "teacher"
 	# Friends chatting by the planter, at the bikes and at the gate.
 	for spot in [[Vector3(4.6, 0, -13.0), [Vector3(5.5, 0, -12.4), Vector3(4.0, 0, -12.0), Vector3(3.7, 0, -13.6)]],
 			[Vector3(28, 0, 27.2), [Vector3(27.3, 0, 27.6), Vector3(28.8, 0, 27.4)]],
 			[Vector3(-12, 0, 18.0), [Vector3(-11.2, 0, 18.4), Vector3(-12.8, 0, 18.2)]]]:
 		for at in spot[1]:
 			_stand(at, spot[0])
-	_stand(Vector3(42.9, 0, 24.0), Vector3(38, 0, 28), {"shirt": Color(0.42, 0.52, 0.66), "pants": Color(0.10, 0.11, 0.16),
+	var guard := _stand(Vector3(42.9, 0, 24.0), Vector3(38, 0, 28), {"shirt": Color(0.42, 0.52, 0.66), "pants": Color(0.10, 0.11, 0.16),
 		"hair": Color(0.35, 0.34, 0.33), "bag": null, "top": 1, "bottom": 1, "face": 1, "hair_style": 0})
+	guard.kind = "guard"
 	_players = [_stand(Vector3(-90, 0, -16), Vector3(-82, 0, -9)), _stand(Vector3(-82, 0, -9), Vector3(-90, 0, -16))]
 	# The football ground: runners on the track, a kick-about and a few on the stands.
 	# Positions are given in the field's own frame and turned with it.
@@ -151,6 +158,53 @@ func build() -> void:
 	add_child(_ball)
 
 
+## The closest person within `reach` metres on the same floor, or -1.
+func nearest(from: Vector3, reach: float) -> int:
+	var best := -1
+	var closest := reach * reach
+	for i in _people.size():
+		var at: Vector3 = _people[i].root.position
+		if absf(at.y - from.y) > 1.2:
+			continue
+		var d := Vector2(at.x - from.x, at.z - from.z).length_squared()
+		if d < closest:
+			closest = d
+			best = i
+	return best
+
+
+func position_of(index: int) -> Vector3:
+	return _people[index].root.position
+
+
+func head_of(index: int) -> Vector3:
+	return _people[index].root.position + Vector3(0, 1.95, 0)
+
+
+func kind_of(index: int) -> String:
+	return _people[index].kind
+
+
+## They stop, turn to `toward` and talk until hush() is called.
+func address(index: int, toward: Vector3) -> void:
+	if _talking != index:
+		hush()
+		var root: Node3D = _people[index].root
+		_people[index].facing = root.rotation.y
+		_talk_time = 0.0
+	_talking = index
+	_talk_at = toward
+
+
+func hush() -> void:
+	if _talking < 0:
+		return
+	var person: Dictionary = _people[_talking]
+	person.root.rotation.y = person.facing
+	Character.swing(person, 0.0, 0.0)
+	_talking = -1
+
+
 func positions() -> PackedVector2Array:
 	var out := PackedVector2Array()
 	for person in _people:
@@ -161,8 +215,18 @@ func positions() -> PackedVector2Array:
 func _physics_process(delta: float) -> void:
 	_time += delta
 	var eye := get_viewport().get_camera_3d()
+	var talker: Dictionary = {}
+	if _talking >= 0:
+		talker = _people[_talking]
+		var root: Node3D = talker.root
+		var to := _talk_at - root.position
+		root.rotation.y = lerp_angle(root.rotation.y, atan2(-to.x, -to.z), 8.0 * delta)
+		_talk_time += delta
+		Character.talk(talker, _talk_time)
 	for w in _walkers:
 		var root: Node3D = w.person.root
+		if is_same(w.person, talker):
+			continue
 		if w.wait > 0.0:
 			w.wait -= delta
 			Character.swing(w.person, w.phase, 0.0)

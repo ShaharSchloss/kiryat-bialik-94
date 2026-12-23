@@ -39,6 +39,10 @@ var _look_finger := -1
 var _sprint_finger := -1
 var _driving := false
 var _near_car := false
+var _can_talk := false
+var _talking := false
+var _speech := ""
+var _speaker_at := Vector2(-1, -1)
 var _two_wheels := false
 var _help_time := 9.0
 var _font: Font
@@ -91,6 +95,14 @@ func set_state(driving: bool, near_car: bool, two_wheels := false) -> void:
 	_near_car = near_car
 
 
+## `at` is the speaker's head on screen, (-1, -1) when it is out of view.
+func set_talk(can_talk: bool, talking: bool, speech: String, at: Vector2) -> void:
+	_can_talk = can_talk
+	_talking = talking
+	_speech = speech
+	_speaker_at = at
+
+
 func _sprint_center() -> Vector2:
 	return size - Vector2(130.0, 138.0) * _ui()
 
@@ -108,7 +120,7 @@ func _input(event: InputEvent) -> void:
 				_map_open = false
 			elif not places.is_empty() and pos.distance_to(_radar_center()) <= RADAR_RADIUS * _ui():
 				_map_open = true
-			elif (_driving or _near_car) and pos.distance_to(_car_center()) <= BUTTON_RADIUS * _ui() * 1.15:
+			elif (_driving or _near_car or _can_talk) and pos.distance_to(_car_center()) <= BUTTON_RADIUS * _ui() * 1.15:
 				action_pressed.emit()
 			elif pos.distance_to(_sprint_center()) <= BUTTON_RADIUS * _ui() * 1.15:
 				_sprint_finger = event.index
@@ -162,7 +174,9 @@ func _draw() -> void:
 	draw_circle(origin + _stick_value * reach, 58.0 * _ui(), Color(1, 1, 1, 0.42))
 
 	_button(_sprint_center(), ("בלם" if _two_wheels else "בלם יד") if _driving else "ריצה", _sprint_finger != -1)
-	if _driving or _near_car:
+	if _can_talk:
+		_button(_car_center(), "עוד" if _talking else "לדבר", false)
+	elif _driving or _near_car:
 		_button(_car_center(), ("לרדת" if _two_wheels else "צא") if _driving else ("לרכוב" if _two_wheels else "היכנס"), false)
 
 	_centered("קריית ביאליק 94  ·  Lookdev  ·  FPS %d" % Engine.get_frames_per_second(),
@@ -180,8 +194,33 @@ func _draw() -> void:
 		_centered("מומלץ לסובב את הטלפון לרוחב", Vector2(size.x * 0.5, RADAR_RADIUS * _ui() * 2.0 + 80.0), 40)
 	elif _help_time > 0.0:
 		_centered("אגודל שמאל: תנועה  ·  גרירה בצד ימין: מצלמה  ·  נגיעה ברדאר: מפה", Vector2(size.x * 0.5, 66.0), 22)
+	if not _speech.is_empty():
+		_bubble()
 	if _map_open:
 		_full_map()
+
+
+## What the person being talked to says, above their head where it fits.
+func _bubble() -> void:
+	var scale := _ui()
+	var font_size := int(30 * scale)
+	var width := minf(560.0 * scale, size.x * 0.62)
+	var text_size := _font.get_multiline_string_size(_speech, HORIZONTAL_ALIGNMENT_CENTER, width, font_size)
+	var box := Vector2(width, text_size.y) + Vector2(40, 28)
+	var at := _speaker_at if _speaker_at.x >= 0.0 else Vector2(size.x * 0.5, size.y * 0.42)
+	# Kept on screen, clear of the radar and the clock.
+	var left := clampf(at.x - box.x * 0.5, 12.0, size.x - box.x - 12.0)
+	var top := clampf(at.y - box.y - 24.0, 92.0, size.y - box.y - 260.0 * scale)
+	if left < _radar_center().x + RADAR_RADIUS * scale + 8.0:
+		top = maxf(top, _radar_center().y + RADAR_RADIUS * scale + 12.0)
+	var panel := StyleBoxFlat.new()
+	panel.bg_color = Color(0.07, 0.05, 0.06, 0.82)
+	panel.border_color = Color(0.98, 0.86, 0.45, 0.9)
+	panel.set_border_width_all(2)
+	panel.set_corner_radius_all(18)
+	draw_style_box(panel, Rect2(Vector2(left, top), box))
+	draw_multiline_string(_font, Vector2(left + 20.0, top + 14.0 + _font.get_ascent(font_size)), _speech,
+		HORIZONTAL_ALIGNMENT_CENTER, width, font_size, -1, Color(0.98, 0.97, 0.93))
 
 
 ## World shapes, projected by `to_screen`, clipped to `frame`.

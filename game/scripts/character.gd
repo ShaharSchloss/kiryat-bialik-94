@@ -815,6 +815,16 @@ static func swing(parts: Dictionary, phase: float, amount: float) -> void:
 	skeleton.set_bone_pose_position(HIPS, BONES[HIPS][1] + Vector3(0, absf(cos(phase)) * amount * 0.045 - amount * 0.02, 0))
 
 
+## Standing and telling something: a nod and a hand that moves with the words.
+static func talk(parts: Dictionary, time: float) -> void:
+	swing(parts, 0.0, 0.0)
+	var skeleton: Skeleton3D = parts.skeleton
+	var beat := sin(time * 5.5)
+	_turn(skeleton, HEAD, 0.05 * sin(time * 3.1), 0.035 * sin(time * 2.2))
+	_turn(skeleton, ARM_R, 0.34 + 0.08 * beat, 0.10)
+	_turn(skeleton, FORE_R, 1.15 + 0.28 * beat, -0.10)
+
+
 ## Seated on a saddle, hands towards the handlebar.
 static func sit(parts: Dictionary, thigh: float, knee: float, arm: float, elbow: float, lean: float) -> void:
 	var skeleton: Skeleton3D = parts.skeleton

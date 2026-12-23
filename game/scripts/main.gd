@@ -9,6 +9,7 @@ const CameraRig := preload("res://scripts/camera_rig.gd")
 const TouchControls := preload("res://scripts/touch_controls.gd")
 const MapBuilder := preload("res://scripts/map_builder.gd")
 const Students := preload("res://scripts/students.gd")
+const Talk := preload("res://scripts/talk.gd")
 
 ## Written by tools/osm_to_map.py. Without it the hand-built ORT campus is used.
 const MAP_PATH := "res://map/area.json"
@@ -22,6 +23,9 @@ var controls: Control
 var driving := false
 var on_map := false
 var students: Node3D
+var talk: Node
+## The person the button would talk to, -1 when it would not.
+var _listener := -1
 
 
 func _ready() -> void:
@@ -37,6 +41,10 @@ func _ready() -> void:
 		students.name = "Students"
 		add_child(students)
 		students.build()
+		talk = Talk.new()
+		talk.name = "Talk"
+		talk.students = students
+		add_child(talk)
 
 	player = Player.new()
 	player.name = "Player"
@@ -71,7 +79,7 @@ func _ready() -> void:
 		controls.fences = world.map_fences
 		controls.places = world.map_places
 	layer.add_child(controls)
-	controls.action_pressed.connect(toggle_car)
+	controls.action_pressed.connect(act)
 	controls.look_dragged.connect(camera_rig.add_look)
 
 	get_viewport().size_changed.connect(_apply_render_scale)
@@ -118,6 +126,36 @@ func can_enter_car() -> bool:
 	return not driving and _target() != -2
 
 
+## The one action button: talk to whoever is closest, else the vehicle.
+func act() -> void:
+	if _listener >= 0:
+		talk.say(_listener, player.global_position)
+	else:
+		toggle_car()
+
+
+## Who the button would talk to: someone nearer than any vehicle in reach.
+func _person(target: int) -> int:
+	if driving or not talk:
+		return -1
+	var at := player.global_position
+	var index: int = students.nearest(at, Talk.REACH)
+	if index < 0:
+		return -1
+	var there: Vector3 = students.position_of(index)
+	if target != -2:
+		var ride: Vector3 = car.global_position if target == -1 else vehicles.parked[target].pos
+		if at.distance_to(ride) < at.distance_to(there):
+			return -1
+	return index if _sees(at, there) else -1
+
+
+## No wall or fence between the two.
+func _sees(a: Vector3, b: Vector3) -> bool:
+	var query := PhysicsRayQueryParameters3D.create(a + Vector3(0, 1.3, 0), b + Vector3(0, 1.3, 0), 1 | 16)
+	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+
 func toggle_car() -> void:
 	if driving:
 		var right: Vector3 = car.global_transform.basis.x
@@ -140,6 +178,8 @@ func toggle_car() -> void:
 			var previous := car
 			car = vehicles.take(index)
 			vehicles.park(previous)
+		if talk:
+			talk.stop()
 		driving = true
 		car.active = true
 		player.set_enabled(false)
@@ -182,6 +222,16 @@ func _physics_process(delta: float) -> void:
 	var target := -2 if driving else _target()
 	var two: bool = car.two_wheels() if driving or target == -1 else (target >= 0 and vehicles.parked[target].spec.kind != "car")
 	controls.set_state(driving, target != -2, two)
+	_listener = _person(target)
+	if talk:
+		talk.update(player.global_position, delta)
+		var anchor := Vector2(-1, -1)
+		var eye := camera_rig.get_viewport().get_camera_3d()
+		if talk.speaker >= 0:
+			var head: Vector3 = students.head_of(talk.speaker)
+			if not eye.is_position_behind(head):
+				anchor = eye.unproject_position(head)
+		controls.set_talk(_listener >= 0, _listener >= 0 and _listener == talk.speaker, talk.text, anchor)
 	if students:
 		controls.set_others(students.positions(), Vector2(car.global_position.x, car.global_position.z),
 			player.global_position.y)

@@ -338,6 +338,25 @@ func _run() -> void:
 	await _frames(5)
 	_check("tap closes the map", not main.controls._map_open)
 
+	# Walking up to someone offers a talk; walking away ends it.
+	player.global_position = Vector3(6.6, 0.2, -11.6)
+	main.camera_rig.yaw = 0.9
+	await _frames(30)
+	_check("talk button offered next to a student", main._listener >= 0)
+	_touch(4, main.controls._car_center(), true)
+	_touch(4, main.controls._car_center(), false)
+	await _frames(20)
+	_check("the student answers (%s)" % main.talk.text, main.talk.speaker >= 0 and not main.talk.text.is_empty())
+	await _shot("36_talk")
+	var first: String = main.talk.text
+	_touch(4, main.controls._car_center(), true)
+	_touch(4, main.controls._car_center(), false)
+	await _frames(10)
+	_check("pressing again brings another line", main.talk.text != first and not main.talk.text.is_empty())
+	player.global_position = Vector3(12.0, 0.2, -3.0)
+	await _frames(20)
+	_check("walking away ends the talk", main.talk.speaker < 0 and main.talk.text.is_empty())
+
 	# Overview from above, like the top-down photo.
 	var cam := Camera3D.new()
 	cam.fov = 55.0
