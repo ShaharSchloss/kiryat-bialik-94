@@ -116,7 +116,7 @@ func _build_bike(mats: Dictionary) -> void:
 	var seat := Vector2(0.80, 0.36) if scooter else Vector2(0.93, 0.28)  # height, z
 	_rider.position = Vector3(0, seat.x - 0.84, seat.y - 0.03)
 	if scooter:
-		Character.sit(rider, 1.45, 1.35, 0.55, 0.75, 0.16)
+		Character.sit(rider, 1.45, 1.35, 0.82, 0.45, 0.22)
 	else:
 		Character.sit(rider, 1.22, 1.20, 0.60, 0.70, 0.30)
 	_rider.visible = false

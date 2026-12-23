@@ -25,19 +25,23 @@ func _look() -> Dictionary:
 	var skins := [Color(0.72, 0.50, 0.37), Color(0.82, 0.62, 0.48), Color(0.58, 0.39, 0.28)]
 	var girl := _rng.randf() < 0.5
 	var bags := [null, Color(0.48, 0.06, 0.07), Color(0.08, 0.14, 0.32), Color(0.06, 0.06, 0.07)]
+	var skirt := girl and _rng.randf() < 0.35
+	var styles := [4, 5, 4, 1] if girl else [0, 1, 2, 3, 0]
 	return {"shirt": shirts[_rng.randi() % shirts.size()], "pants": pants[_rng.randi() % pants.size()],
 		"hair": hairs[_rng.randi() % hairs.size()], "skin": skins[_rng.randi() % skins.size()],
-		"bag": bags[_rng.randi() % bags.size()], "long_hair": girl, "skirt": girl and _rng.randf() < 0.35}
+		"bag": bags[_rng.randi() % bags.size()], "female": girl, "long_hair": girl, "skirt": skirt,
+		"top": _rng.randi() % 4, "bottom": 3 if skirt else [0, 0, 0, 1, 2][_rng.randi() % 5],
+		"face": (2 if girl else 0) + _rng.randi() % 2, "hair_style": styles[_rng.randi() % styles.size()]}
 
 
 func _spawn(look: Dictionary, at: Vector3) -> Dictionary:
-	var person := Character.make(look)
+	var person := Character.make(look, true)
 	var root: Node3D = person.root
 	root.position = at
 	root.scale = Vector3.ONE * _rng.randf_range(0.93, 1.03)
 	for node in root.find_children("*", "MeshInstance3D", true, false):
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		node.visibility_range_end = 48.0
+	Character.set_range(person, 48.0)
 	var blob := MeshInstance3D.new()
 	blob.mesh = _shadow_mesh
 	blob.material_override = _shadow_mat
@@ -89,7 +93,7 @@ func build() -> void:
 	_stand(v.call(27.2, 13.5), v.call(27.2, 12.0))
 	# A teacher in the teachers' room.
 	_stand(v.call(4.8, -28.4), v.call(3.6, -29.8), {"shirt": Color(0.55, 0.30, 0.40), "pants": Color(0.14, 0.13, 0.15),
-		"hair": Color(0.30, 0.22, 0.16), "long_hair": true, "skirt": true, "bag": null})
+		"hair": Color(0.30, 0.22, 0.16), "long_hair": true, "skirt": true, "bag": null, "top": 1, "face": 2, "hair_style": 4})
 	# Friends chatting by the planter, at the bikes and at the gate.
 	for spot in [[Vector3(4.6, 0, -13.0), [Vector3(5.5, 0, -12.4), Vector3(4.0, 0, -12.0), Vector3(3.7, 0, -13.6)]],
 			[Vector3(28, 0, 27.2), [Vector3(27.3, 0, 27.6), Vector3(28.8, 0, 27.4)]],
@@ -97,7 +101,7 @@ func build() -> void:
 		for at in spot[1]:
 			_stand(at, spot[0])
 	_stand(Vector3(42.9, 0, 24.0), Vector3(38, 0, 28), {"shirt": Color(0.42, 0.52, 0.66), "pants": Color(0.10, 0.11, 0.16),
-		"hair": Color(0.35, 0.34, 0.33), "bag": null})
+		"hair": Color(0.35, 0.34, 0.33), "bag": null, "top": 1, "bottom": 1, "face": 1, "hair_style": 0})
 	_players = [_stand(Vector3(-90, 0, -16), Vector3(-82, 0, -9)), _stand(Vector3(-82, 0, -9), Vector3(-90, 0, -16))]
 	# The football ground: runners on the track, a kick-about and a few on the stands.
 	# Positions are given in the field's own frame and turned with it.
@@ -117,9 +121,7 @@ func build() -> void:
 		var step: int = seat[1]
 		_stand(f.call(seat[0], 35.0 + step * 0.8 + 0.45, (step + 1) * 0.42), f.call(seat[0], 0.0))
 	for i in range(first, _people.size()):
-		for node in _people[i].root.find_children("*", "MeshInstance3D", true, false):
-			if node.visibility_range_end > 30.0:
-				node.visibility_range_end = 110.0
+		Character.set_range(_people[i], 110.0)
 	# Friends in the pupils' club.
 	_stand(Vector3(-25.8, 0, -9.6), Vector3(-24.6, 0, -10.4))
 	_stand(Vector3(-23.6, 0, -10.6), Vector3(-25.8, 0, -9.6))
