@@ -69,8 +69,8 @@
     box.id = 'kb-radio';
     box.dir = 'rtl';
     box.style.cssText = 'position:fixed;top:18%;right:10px;z-index:10;display:none;' +
-      'max-width:34vw;padding:9px 14px;border-radius:20px;border:2px solid rgba(255,255,255,.6);' +
-      'background:rgba(20,14,24,.65);color:#fff;font:600 15px system-ui,sans-serif;cursor:pointer;' +
+      'max-width:38vw;padding:13px 18px;border-radius:26px;border:2px solid rgba(255,255,255,.6);' +
+      'background:rgba(20,14,24,.65);color:#fff;font:600 18px system-ui,sans-serif;cursor:pointer;' +
       'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;user-select:none;-webkit-user-select:none';
     text = document.createElement('span');
     text.textContent = DEFAULT_LABEL;
