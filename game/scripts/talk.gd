@@ -83,8 +83,8 @@ func say(index: int, listener: Vector3) -> void:
 	if kind != "student":
 		_parts.append(_draw_line_from(kind))
 	else:
-		# Stories and jokes take turns.
-		_parts.append(_draw_line_from("memory" if _turn % 2 == 0 else "joke"))
+		# The talk of the day every other time, stories and jokes in between.
+		_parts.append(_draw_line_from(["topic", "memory", "topic", "joke"][_turn % 4]))
 		_turn += 1
 		if first and not _greeted.has(index):
 			_parts.push_front(_draw_line_from("hello"))

@@ -873,9 +873,9 @@ func _five_a_side() -> void:
 	var pass_at: Vector2 = main.controls._extra_center(0)
 	_touch(2, pass_at, true)
 	_touch(2, pass_at, false)
-	for i in 3:
-		await physics_frame
-	_check("the pass button sends the ball away", football.owner_of_ball != passer)
+	# The touch is delivered with the next drawn frame, several physics frames on.
+	var sent: bool = await _until(func() -> bool: return football.owner_of_ball != passer, 40)
+	_check("the pass button sends the ball away", sent)
 	var arrived: bool = await _until(func() -> bool:
 		return football.owner_of_ball >= 0 and football.owner_of_ball != passer, 240)
 	_check("another player takes it, and yours is the one with the ball when it is yours", arrived
