@@ -53,6 +53,10 @@ var _can_talk := false
 var _talking := false
 var _speech := ""
 var _speaker_at := Vector2(-1, -1)
+var _has_ball := false
+var _strike := ""
+var _score := ""
+var _flash := ""
 var _two_wheels := false
 var _help_time := 9.0
 var _font: Font
@@ -113,6 +117,13 @@ func set_talk(can_talk: bool, talking: bool, speech: String, at: Vector2) -> voi
 	_speaker_at = at
 
 
+func set_game(has_ball: bool, strike: String, score: String, flash: String) -> void:
+	_has_ball = has_ball
+	_strike = strike
+	_score = score
+	_flash = flash
+
+
 func _sprint_center() -> Vector2:
 	return size - Vector2(130.0, 138.0) * _ui()
 
@@ -130,7 +141,7 @@ func _input(event: InputEvent) -> void:
 				_map_open = false
 			elif not places.is_empty() and pos.distance_to(_radar_center()) <= RADAR_RADIUS * _ui():
 				_map_open = true
-			elif (_driving or _near_car or _can_talk) and pos.distance_to(_car_center()) <= BUTTON_RADIUS * _ui() * 1.15:
+			elif (_driving or _near_car or _can_talk or _has_ball) and pos.distance_to(_car_center()) <= BUTTON_RADIUS * _ui() * 1.15:
 				action_pressed.emit()
 			elif pos.distance_to(_sprint_center()) <= BUTTON_RADIUS * _ui() * 1.15:
 				_sprint_finger = event.index
@@ -229,7 +240,9 @@ func _draw() -> void:
 	draw_circle(origin + _stick_value * reach, 58.0 * _ui(), Color(1, 1, 1, 0.42))
 
 	_button(_sprint_center(), ("בלם" if _two_wheels else "בלם יד") if _driving else "ריצה", _sprint_finger != -1)
-	if _can_talk:
+	if _has_ball:
+		_button(_car_center(), _strike, false)
+	elif _can_talk:
 		_button(_car_center(), "עוד" if _talking else "לדבר", false)
 	elif _driving or _near_car:
 		_button(_car_center(), ("לרדת" if _two_wheels else "צא") if _driving else ("לרכוב" if _two_wheels else "היכנס"), false)
@@ -249,6 +262,10 @@ func _draw() -> void:
 		_centered("מומלץ לסובב את הטלפון לרוחב", Vector2(size.x * 0.5, RADAR_RADIUS * _ui() * 2.0 + 80.0), 40)
 	elif _help_time > 0.0:
 		_centered("אגודל שמאל: תנועה  ·  גרירה בצד ימין: מצלמה  ·  שתי אצבעות: זום  ·  נגיעה ברדאר: מפה", Vector2(size.x * 0.5, 66.0), 22)
+	if not _score.is_empty():
+		_centered(_score, Vector2(size.x * 0.5, 66.0 if _help_time <= 0.0 else 100.0), 30)
+	if not _flash.is_empty():
+		_centered(_flash, Vector2(size.x * 0.5, size.y * 0.3), 96)
 	if not _speech.is_empty():
 		_bubble()
 	if _map_open:

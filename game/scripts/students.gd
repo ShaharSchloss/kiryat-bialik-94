@@ -21,6 +21,8 @@ var _count := 0
 var _seated: Array = []
 ## Indoor groups, drawn only while the camera is by their room.
 var _zones := {}
+## Set while the player is in a game: the pair and ball are moved by it.
+var _taken := [false, false]  # football, basketball
 var _shadow_mesh: PlaneMesh
 var _shadow_mat: StandardMaterial3D
 
@@ -117,6 +119,7 @@ func _spawn(look: Dictionary, at: Vector3) -> Dictionary:
 	person.height = height
 	person.blob = blob
 	person.seated = false
+	person.busy = false
 	_people.append(person)
 	return person
 
@@ -333,7 +336,7 @@ func nearest(from: Vector3, reach: float) -> int:
 	var best := -1
 	var closest := reach * reach
 	for i in _people.size():
-		if not _people[i].root.visible:
+		if not _people[i].root.visible or _people[i].busy:
 			continue
 		var at := position_of(i)
 		if absf(at.y - from.y) > 1.2:
@@ -383,6 +386,27 @@ func hush() -> void:
 		person.root.rotation.y = person.facing
 		Character.swing(person, 0.0, 0.0)
 	_talking = -1
+
+
+## 0 football, 1 basketball.
+func take_players(sport: int) -> Array:
+	_taken[sport] = true
+	var pair: Array = _kickers if sport == 0 else _players
+	if _talking >= 0 and _people[_talking] in pair:
+		hush()
+	for person in pair:
+		person.busy = true
+	return pair
+
+
+func release_players(sport: int) -> void:
+	_taken[sport] = false
+	for person in (_kickers if sport == 0 else _players):
+		person.busy = false
+
+
+func ball_of(sport: int) -> MeshInstance3D:
+	return _football if sport == 0 else _ball
 
 
 func positions() -> PackedVector2Array:
@@ -446,13 +470,13 @@ func _physics_process(delta: float) -> void:
 		# Far-off walkers glide: posing them would not be seen.
 		if eye == null or eye.global_position.distance_squared_to(root.position) < 3600.0:
 			Character.swing(w.person, w.phase, 0.9 if w.get("run", false) else 0.5)
-	if _ball:
+	if _ball and not _taken[1]:
 		var t := fmod(_time * 0.7, 2.0)
 		var u := t if t < 1.0 else 2.0 - t
 		var a: Vector3 = _players[0].root.position
 		var b: Vector3 = _players[1].root.position
 		_ball.position = a.lerp(b, 0.08 + u * 0.84) + Vector3(0, 1.1 + sin(u * PI) * 1.6, 0)
-	if _football:
+	if _football and not _taken[0]:
 		var t := fmod(_time * 0.55, 2.0)
 		var u := t if t < 1.0 else 2.0 - t
 		var a: Vector3 = _kickers[0].root.position

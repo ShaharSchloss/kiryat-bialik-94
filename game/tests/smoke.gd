@@ -404,6 +404,62 @@ func _run() -> void:
 	_check("mouse wheel zooms", rig.zoom > 1.05)
 	rig.zoom = 1.0
 
+	# Basketball: walking onto the court gets a pass, the button shoots.
+	player.global_position = Vector3(-86.0, 0.2, -20.0)
+	player.rotation.y = 0.0
+	main.camera_rig.yaw = 0.0
+	await _frames(20)
+	_check("basketball starts on the court", main.game.sport == 1)
+	for i in 600:
+		if main.game.holding:
+			break
+		await physics_frame
+	_check("a student passes the ball", main.game.holding)
+	await _shot("37_basketball")
+	_touch(4, main.controls._car_center(), true)
+	_touch(4, main.controls._car_center(), false)
+	await _frames(8)
+	_check("button shoots", not main.game.holding)
+	# A close shot goes in more often than not.
+	for n in 12:
+		main.game.holding = true
+		player.global_position = Vector3(-86.0, 0.2, -24.0)
+		player.rotation.y = 0.0
+		await _frames(2)
+		main.game.holding = true
+		main.game.strike(player)
+		await _frames(100)
+		if main.game.score[1] > 0:
+			break
+	_check("scores a basket", main.game.score[1] > 0)
+
+	# Football: the same on the pitch, towards a goal with a keeper in it.
+	player.global_position = Vector3(-145.0, 0.2, -34.0)
+	player.rotation.y = PI
+	main.camera_rig.yaw = PI
+	await _frames(30)
+	_check("football starts on the pitch", main.game.sport == 0)
+	for i in 900:
+		if main.game.holding:
+			break
+		await physics_frame
+	_check("gets the football", main.game.holding)
+	await _shot("38_football")
+	for n in 12:
+		player.global_position = Vector3(-145.0, 0.2, -31.0)
+		player.rotation.y = PI
+		main.game.holding = true
+		await _frames(2)
+		main.game.holding = true
+		main.game.strike(player)
+		await _frames(80)
+		if main.game.score[0] > 0:
+			break
+	_check("scores a goal", main.game.score[0] > 0)
+	player.global_position = Vector3(12.0, 0.2, -3.0)
+	await _frames(10)
+	_check("leaving ends the game", main.game.sport < 0)
+
 	# Overview from above, like the top-down photo.
 	var cam := Camera3D.new()
 	cam.fov = 55.0

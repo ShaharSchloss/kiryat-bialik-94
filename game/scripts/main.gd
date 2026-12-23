@@ -10,6 +10,7 @@ const TouchControls := preload("res://scripts/touch_controls.gd")
 const MapBuilder := preload("res://scripts/map_builder.gd")
 const Students := preload("res://scripts/students.gd")
 const Talk := preload("res://scripts/talk.gd")
+const BallGame := preload("res://scripts/ball_game.gd")
 
 ## Written by tools/osm_to_map.py. Without it the hand-built ORT campus is used.
 const MAP_PATH := "res://map/area.json"
@@ -24,6 +25,7 @@ var driving := false
 var on_map := false
 var students: Node3D
 var talk: Node
+var game: Node
 ## The person the button would talk to, -1 when it would not.
 var _listener := -1
 
@@ -45,6 +47,10 @@ func _ready() -> void:
 		talk.name = "Talk"
 		talk.students = students
 		add_child(talk)
+		game = BallGame.new()
+		game.name = "BallGame"
+		game.students = students
+		add_child(game)
 
 	player = Player.new()
 	player.name = "Player"
@@ -127,9 +133,12 @@ func can_enter_car() -> bool:
 	return not driving and _target() != -2
 
 
-## The one action button: talk to whoever is closest, else the vehicle.
+## The one action button: kick or shoot with the ball, else talk to whoever is
+## closest, else the vehicle.
 func act() -> void:
-	if _listener >= 0:
+	if game and game.holding:
+		game.strike(player)
+	elif _listener >= 0:
 		talk.say(_listener, player.global_position)
 	else:
 		toggle_car()
@@ -224,6 +233,11 @@ func _physics_process(delta: float) -> void:
 	var two: bool = car.two_wheels() if driving or target == -1 else (target >= 0 and vehicles.parked[target].spec.kind != "car")
 	controls.set_state(driving, target != -2, two)
 	_listener = _person(target)
+	if game:
+		game.update(player, driving, delta)
+		if game.holding:
+			_listener = -1
+		controls.set_game(game.holding, game.label(), game.score_text(), game.flash)
 	if talk:
 		talk.update(player.global_position, delta)
 		var anchor := Vector2(-1, -1)
