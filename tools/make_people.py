@@ -18,7 +18,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "game", "textures")
-SIZE = 1024
+WIDTH, HEIGHT = 2048, 1024
 S = 4  # supersampling
 N = 204  # neutral multiplier
 rng = np.random.default_rng(1994)
@@ -235,6 +235,134 @@ def top_striped():
     return r
 
 
+def top_flannel():
+    r = Region(256, 256)
+    torso_base(r)
+    for k in range(0, 256, 30):  # the check: broad dark bands and a thin pale line
+        r.shade(r.rect(k, 0, k + 11, 256), 150, 0.55)
+        r.shade(r.rect(0, k + 4, 256, k + 15), 150, 0.55)
+        r.own(r.rect(k + 20, 0, k + 21.6, 256), (226, 220, 200), 0.6, keep=0.3)
+        r.own(r.rect(0, k + 24, 256, k + 25.6), (226, 220, 200), 0.6, keep=0.3)
+    r.shade(r.rect(tx(0) - 5, ty(1.45), tx(0) + 5, 256), 206, 0.7)
+    for dx in (-5, 5):
+        r.shade(r.line([(tx(0) + dx, ty(1.45)), (tx(0) + dx, 256)], 0.9), 130, 0.9)
+    for k in range(5):
+        r.own(r.ellipse(tx(0), ty(1.39 - k * 0.095), 2.4, 2.4), (40, 34, 30))
+    for deg in (-28, 28):
+        px, py = tx(deg), ty(1.335)
+        r.shade(r.line([(px - 13, py), (px - 13, py + 24), (px, py + 30), (px + 13, py + 24), (px + 13, py), (px - 13, py)], 1.2), 120, 0.95)
+    hem(r)
+    r.noise(0.03, 1.4, 1.4)
+    return r
+
+
+def top_denim_jacket():
+    r = Region(256, 256)
+    torso_base(r)
+    # Open over a white T-shirt.
+    r.own(r.poly([(tx(14), ty(1.50)), (tx(-14), ty(1.50)), (tx(-9), 256), (tx(9), 256)]), (228, 224, 214))
+    for s in (-1, 1):
+        r.shade(r.line([(tx(s * -14), ty(1.48)), (tx(s * -9), 256)], 2.4), 130, 1.0)
+        r.own(r.line([(tx(s * -18), ty(1.45)), (tx(s * -13), 256)], 0.9), (196, 150, 88), 0.8)
+        lapel = [(tx(s * -13), ty(1.47)), (tx(s * -34), ty(1.43)), (tx(s * -14), ty(1.34))]
+        r.shade(r.poly(lapel), 232, 0.9)
+        r.shade(r.line(lapel + [lapel[0]], 1.1), 130, 1.0)
+        px, py = tx(s * 33), ty(1.32)
+        r.shade(r.rect(px - 13, py, px + 13, py + 7), 176, 0.9)
+        r.own(r.ellipse(px, py + 5, 2.0, 2.0), (190, 160, 100))
+        r.own(r.line([(px - 13, py), (px + 13, py), (px + 9, py + 40), (px - 9, py + 40), (px - 13, py)], 0.8), (196, 150, 88), 0.8)
+    r.shade(r.rect(0, ty(0.985), tx(10), 256), 170, 0.7)
+    r.shade(r.rect(tx(-10), ty(0.985), 256, 256), 170, 0.7)
+    r.noise(0.045, 0.8, 2.6)
+    return r
+
+
+def top_windbreaker():
+    r = Region(256, 256)
+    torso_base(r)
+    collar_band(r, 0.012)
+    r.own(r.poly([(0, ty(1.50)), (256, ty(1.50)), (256, ty(1.36)), (tx(0), ty(1.22)), (0, ty(1.36))]), (64, 56, 138), 0.9, keep=0.12)
+    r.own(r.line([(0, ty(1.355)), (tx(0), ty(1.215)), (256, ty(1.355))], 6), (60, 184, 176), 0.92)
+    r.own(r.line([(0, ty(1.32)), (tx(0), ty(1.18)), (256, ty(1.32))], 3), (232, 228, 214), 0.92)
+    r.shade(r.line([(tx(0), ty(1.49)), (tx(0), 256)], 5), 160, 0.9)
+    for k in range(int(ty(1.49)), 250, 3):
+        r.own(r.rect(tx(0) - 1.2, k, tx(0) + 1.2, k + 1.5), (170, 172, 176))
+    r.shade(r.rect(0, ty(0.975), 256, 256), 168, 0.9)
+    folds(r, 128, ty(1.12), 120, 24, 30, 26, 0.6)
+    r.noise(0.02, 2.0, 2.0)
+    return r
+
+
+def top_polo():
+    r = Region(256, 256)
+    torso_base(r)
+    r.shade(r.rect(tx(0) - 4, ty(1.49), tx(0) + 4, ty(1.33)), 222, 0.9)
+    r.shade(r.line([(tx(0) - 4, ty(1.49)), (tx(0) - 4, ty(1.33)), (tx(0) + 4, ty(1.33)), (tx(0) + 4, ty(1.49))], 0.9), 140, 0.95)
+    for k in range(3):
+        r.own(r.ellipse(tx(0), ty(1.465 - k * 0.05), 2.0, 2.0), (228, 224, 210))
+    for s in (-1, 1):
+        pts = [(tx(0) + s * 2, ty(1.47)), (tx(0) + s * 28, ty(1.487)), (tx(0) + s * 20, ty(1.425))]
+        r.shade(r.poly(pts), 186, 1.0)
+        r.shade(r.line(pts + [pts[0]], 0.9), 134, 1.0)
+    r.own(r.rect(tx(24) - 5, ty(1.33), tx(24) + 5, ty(1.305)), (214, 170, 60), 0.9)
+    hem(r)
+    r.noise(0.035, 0.9, 0.9)
+    return r
+
+
+def track_pants():
+    r = Region(256, 256)
+    leg_base(r)
+    for deg in (90, -90):
+        for dx in (-4.0, 4.0):
+            r.own(r.line([(lx(deg) + dx, 0), (lx(deg) + dx, ly(0.09))], 2.6), (232, 230, 220), 0.95)
+    folds(r, lx(0), ly(0.50), 50, 9, 10, 30, 0.0, 156, 236)
+    folds(r, 128, ly(0.16), 126, 12, 30, 24, 0.15, 150, 236, 2.0)
+    r.shade(r.rect(0, ly(0.11), 256, 256), 168, 0.9)
+    r.noise(0.02, 2.0, 2.0)
+    return r
+
+
+def boots():
+    r = Region(256, 160)
+    top = 64.0
+    for k in range(6):
+        y = 30 + k * 15
+        r.own(r.line([(top - 12, y), (top + 12, y + 8)], 2.0), (150, 132, 100))
+        r.own(r.line([(top + 12, y), (top - 12, y + 8)], 2.0), (150, 132, 100))
+        for sx in (-15, 15):
+            r.own(r.ellipse(top + sx, y, 1.8, 1.8), (190, 180, 150))
+    r.shade(r.rect(0, 128, 256, 160), 236, 0.6, 3)  # polished toe
+    r.shade(r.line([(0, 126), (256, 126)], 1.6), 120, 1.0)
+    r.own(r.line([(0, 140), (256, 140)], 1.0), (196, 156, 80), 0.7)
+    r.own(r.rect(168, 0, 216, 160), (40, 34, 30))
+    for k in range(0, 160, 12):
+        r.own(r.line([(170, k), (214, k)], 4.0), (20, 18, 16))
+    r.noise(0.05, 1.6, 1.6)
+    return r
+
+
+def hightops():
+    r = Region(256, 160)
+    top = 64.0
+    for k in range(7):
+        y = 26 + k * 13
+        r.own(r.line([(top - 13, y), (top + 13, y + 9)], 2.6), (236, 234, 226))
+        r.own(r.line([(top + 13, y), (top - 13, y + 9)], 2.6), (236, 234, 226))
+    r.own(r.rect(0, 128, 256, 160), (232, 228, 216))  # rubber toe cap
+    for k in range(132, 160, 6):
+        r.own(r.line([(0, k), (256, k)], 0.8), (170, 166, 156))
+    for u in (0.0, 0.5, 1.0):
+        r.own(r.ellipse(u * 256, 30, 11, 11), (232, 228, 216))
+        r.own(r.ellipse(u * 256, 30, 6, 6), (190, 50, 44))
+        r.shade(r.line([(u * 256 - 24, 12), (u * 256 - 24, 130)], 1.2), 140, 0.9)
+    r.own(r.rect(168, 0, 216, 160), (226, 222, 210))
+    for k in range(0, 160, 7):
+        r.own(r.line([(170, k), (214, k)], 1.4), (160, 156, 148))
+    r.noise(0.04, 1.2, 1.2)
+    return r
+
+
 # ------------------------------------------------------------------ hips
 # 256 x 96: around the waist, y from 0.995 (top) to 0.80.
 
@@ -247,10 +375,9 @@ def hips():
     def hy(y):
         return (0.995 - y) / 0.195 * 96.0
 
-    r.shade(r.rect(0, hy(0.86), 256, 96), 178, 0.6, 5)
-    # Fly, front pockets, back pockets, seams.
-    r.shade(r.line([(hx(0) + 5, hy(0.955)), (hx(0) + 5, hy(0.875)), (hx(0), hy(0.855))], 1.0), 140, 0.95)
-    r.shade(r.line([(hx(0), hy(0.955)), (hx(0), hy(0.81))], 1.0), 140, 0.9)
+    r.shade(r.rect(0, hy(0.86), 256, 96), 192, 0.4, 5)
+    # Front pockets, back pockets, seams.
+    r.shade(r.line([(hx(0), hy(0.955)), (hx(0), hy(0.90))], 0.9), 168, 0.8)
     for sgn in (-1, 1):
         pts = [(hx(sgn * 14), hy(0.955)), (hx(sgn * 34), hy(0.92)), (hx(sgn * 66), hy(0.905))]
         r.shade(r.line(pts, 1.4), 132, 0.95)
@@ -263,9 +390,6 @@ def hips():
         r.own(r.line([(bx - 11, hy(0.89)), (bx - 4, hy(0.878)), (bx, hy(0.89)), (bx + 4, hy(0.878)), (bx + 11, hy(0.89))], 0.8),
               (196, 150, 88), 0.8)
     r.shade(r.line([(0, hy(0.945)), (64, hy(0.925)), (hx(90), hy(0.945))], 0.9), 148, 0.8)
-    for k in range(10):
-        x = rng.uniform(96, 160)
-        r.shade(r.line([(x, hy(0.85)), (x + rng.uniform(-10, 10), hy(0.82))], 1.3), 170, 0.7, 1)
     # Belt with loops and a buckle.
     r.own(r.rect(0, hy(0.992), 256, hy(0.956)), (62, 42, 28))
     r.own(r.line([(0, hy(0.986)), (256, hy(0.986))], 0.7), (112, 84, 56))
@@ -392,7 +516,7 @@ def fy(t):
     return (1.0 - t) * 256.0
 
 
-def face(female, variant):
+def face(female, variant, nose=1.0, lips=1.0, iris=None, age=0):
     r = Region(256, 256)
     # Modelling: jaw, temples, cheeks, the sides of the nose, under the lip.
     r.shade(r.rect(0, fy(0.09), 256, 256), 160, 0.85, 7)
@@ -404,9 +528,9 @@ def face(female, variant):
     r.shade(r.ellipse(fx(0), fy(0.75), 30, 18), 222, 0.7, 10)  # forehead
     # Nose: shade down both sides, a lit bridge, nostrils and the shadow below.
     for s in (-1, 1):
-        r.shade(r.line([(fx(s * 5.5), fy(0.57)), (fx(s * 6.5), fy(0.47)), (fx(s * 10), fy(0.375))], 3.6), 166, 0.75, 2.2)
-        r.shade(r.ellipse(fx(s * 9.5), fy(0.357), 5.0, 4.0), 164, 0.85, 1.4)
-        r.own(r.ellipse(fx(s * 6.5), fy(0.338), 3.0, 1.7), (66, 32, 26), 0.85, 0.6, keep=0.2)
+        r.shade(r.line([(fx(s * 5.5), fy(0.57)), (fx(s * 6.5 * nose), fy(0.47)), (fx(s * 10 * nose), fy(0.375))], 3.6), 166, 0.75, 2.2)
+        r.shade(r.ellipse(fx(s * 9.5 * nose), fy(0.357), 5.0 * nose, 4.0), 164, 0.85, 1.4)
+        r.own(r.ellipse(fx(s * 6.5 * nose), fy(0.338), 3.0 * nose, 1.7), (66, 32, 26), 0.85, 0.6, keep=0.2)
     r.shade(r.line([(fx(0), fy(0.56)), (fx(0), fy(0.40))], 4.0), 232, 0.8, 2.0)
     r.shade(r.ellipse(fx(0), fy(0.315), 9, 3.4), 160, 0.7, 2.0)
     # Eyes.
@@ -417,8 +541,8 @@ def face(female, variant):
                  (ex + 5, ey + 4.8), (ex - 4, ey + 5.0)]
         r.own(r.poly(white), (222, 214, 204))
         ix = ex - s * 0.8
-        iris = (70, 46, 28) if variant % 2 == 0 else (58, 78, 64)
-        r.own(r.ellipse(ix, ey - 0.6, 4.9, 4.9), iris)
+        colour = iris or ((70, 46, 28) if variant % 2 == 0 else (58, 78, 64))
+        r.own(r.ellipse(ix, ey - 0.6, 4.9, 4.9), colour)
         r.own(r.ellipse(ix, ey - 0.6, 2.3, 2.3), (18, 12, 10))
         r.own(r.ellipse(ix - 1.6, ey - 2.2, 1.2, 1.2), (250, 248, 240))
         lid = [(ex - 12.5, ey + 0.6), (ex - 6, ey - 4.9), (ex + 2, ey - 5.6), (ex + 12.5, ey - 0.8)]
@@ -428,7 +552,7 @@ def face(female, variant):
         if female:
             r.own(r.line([(ex + s * 9, ey - 2), (ex + s * 14.5, ey - 4.5)], 1.6), (40, 24, 18), 0.9)
         # Brows: dark, a shade of the skin.
-        lift = (0.0, 1.6, -1.0, 0.8)[variant]
+        lift = (0.0, 1.6, -1.0, 0.8)[variant % 4]
         brow = [(ex - s * -13, ey - 13 + lift), (ex + s * 2, ey - 16.5), (ex - s * 12, ey - 13.5)]
         r.own(r.line(brow, 3.4 if female else 5.6), (50, 32, 22), 0.92, 0.45, keep=0.1)
         for k in range(14):
@@ -438,10 +562,10 @@ def face(female, variant):
                   (48, 30, 20), 0.55)
     # Mouth.
     mx, my = fx(0), fy(0.232)
-    half = 24.0 + (0, 2, -1, 1)[variant]
-    smile = (1.2, 2.6, -0.3, 1.8)[variant]
-    upper = [(mx - half, my - smile), (mx - 8, my - 6.0), (mx, my - 4.0), (mx + 8, my - 6.0), (mx + half, my - smile), (mx, my + 0.6)]
-    lower = [(mx - half + 2, my - smile + 0.8), (mx, my + 0.6), (mx + half - 2, my - smile + 0.8), (mx + 11, my + 7.5), (mx - 11, my + 7.5)]
+    half = 24.0 + (0, 2, -1, 1)[variant % 4]
+    smile = (1.2, 2.6, -0.3, 1.8)[variant % 4]
+    upper = [(mx - half, my - smile), (mx - 8, my - 6.0 * lips), (mx, my - 4.0 * lips), (mx + 8, my - 6.0 * lips), (mx + half, my - smile), (mx, my + 0.6)]
+    lower = [(mx - half + 2, my - smile + 0.8), (mx, my + 0.6), (mx + half - 2, my - smile + 0.8), (mx + 11, my + 7.5 * lips), (mx - 11, my + 7.5 * lips)]
     lip = (164, 78, 76) if female else (146, 84, 72)
     r.own(r.poly(upper), lip, 0.80 if female else 0.55, 0.5, keep=0.2)
     r.own(r.poly(lower), lip, 0.66 if female else 0.40, 0.8, keep=0.3)
@@ -452,7 +576,21 @@ def face(female, variant):
     r.shade(r.line([(mx - 2.5, fy(0.305)), (mx - 3.5, my - 5)], 1.2), 180, 0.6, 0.8)
     r.shade(r.line([(mx + 2.5, fy(0.305)), (mx + 3.5, my - 5)], 1.2), 180, 0.6, 0.8)
     r.shade(r.ellipse(mx, fy(0.085), 10, 6), 228, 0.7, 4)  # chin
-    if not female and variant >= 2:  # the first shadow of a moustache
+    if age:
+        # Lines of a grown-up face: forehead, under the eyes, beside the mouth.
+        for k in range(3):
+            y = fy(0.70 + k * 0.045)
+            r.shade(r.line([(fx(-30), y + 1), (fx(0), y - 1.5), (fx(30), y + 1)], 1.1), 172, 0.6, 0.6)
+        for s in (-1, 1):
+            ex, ey = fx(s * 21), fy(0.522)
+            r.shade(r.line([(ex - 9, ey + 9), (ex, ey + 11), (ex + 9, ey + 8)], 1.2), 166, 0.75, 0.7)
+            for k in range(3):
+                r.shade(r.line([(ex + s * 13, ey + k * 3 - 2), (ex + s * 20, ey + k * 5 - 4)], 0.9), 170, 0.7, 0.5)
+            r.shade(r.line([(fx(s * 11), fy(0.36)), (fx(s * 21), my - 4), (fx(s * 20), my + 7)], 1.8), 164, 0.8, 0.9)
+        if age == 2:  # a grey moustache
+            r.own(r.poly([(mx - 26, my - 4), (mx - 8, my - 12), (mx, my - 9), (mx + 8, my - 12), (mx + 26, my - 4), (mx, my - 6)]),
+                  (150, 144, 138), 0.9, 0.6)
+    if not female and variant == 2 and not age:  # the first shadow of a moustache
         r.own(r.ellipse(mx, my - 8, 15, 3), (70, 52, 44), 0.20, 1.5, keep=0.4)
     if variant == 1:  # freckles
         for _ in range(46):
@@ -579,7 +717,7 @@ def plain():
 
 
 def main():
-    atlas = Image.new("RGBA", (SIZE, SIZE), (N, N, N, 255))
+    atlas = Image.new("RGBA", (WIDTH, HEIGHT), (N, N, N, 255))
     for i, make in enumerate((top_tee, top_shirt, top_sweatshirt, top_striped)):
         make().put(atlas, i * 256, 0)
     for i, make in enumerate((jeans, cargo, shorts, pleats)):
@@ -594,6 +732,20 @@ def main():
     plain().put(atlas, 896, 768)
     hand().put(atlas, 896, 896)
     watch().put(atlas, 960, 896)
+    # The second half: more clothes, shoes and faces.
+    for i, make in enumerate((top_flannel, top_denim_jacket, top_windbreaker, top_polo)):
+        make().put(atlas, 1024 + i * 256, 0)
+    track_pants().put(atlas, 1024, 256)
+    hightops().put(atlas, 1536, 256)
+    boots().put(atlas, 1792, 256)
+    more = (dict(female=False, variant=0, nose=1.22, lips=1.35, iris=(52, 32, 20)),
+            dict(female=False, variant=1, nose=0.85, lips=0.8, iris=(74, 112, 150)),
+            dict(female=True, variant=0, nose=1.18, lips=1.3, iris=(48, 30, 20)),
+            dict(female=True, variant=3, nose=0.82, lips=0.85, iris=(104, 122, 134)))
+    for i, spec in enumerate(more):
+        face(**spec).put(atlas, 1024 + i * 256, 512)
+    face(False, 0, nose=1.1, iris=(70, 50, 34), age=2).put(atlas, 1024, 768)
+    face(True, 2, iris=(84, 68, 46), age=1).put(atlas, 1280, 768)
     atlas.save(os.path.join(OUT, "people.png"), optimize=True)
     print("people.png", os.path.getsize(os.path.join(OUT, "people.png")) // 1024, "kB")
 

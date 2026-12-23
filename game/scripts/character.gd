@@ -5,9 +5,13 @@ extends RefCounted
 ## faces and fabric (tools/make_people.py). Forward is -Z. Built here in code.
 ##
 ## Look keys: shirt, pants, skin, hair, shoe (Color), bag (Color or null),
-## female, long_hair, skirt (bool), top (0 tee, 1 shirt, 2 sweatshirt,
-## 3 striped), bottom (0 jeans, 1 cargo, 2 shorts, 3 skirt), face (0-3),
-## hair_style (0 crop, 1 curtains, 2 curls, 3 mullet, 4 long, 5 ponytail).
+## female, long_hair, skirt, glasses (bool), head (Vector3 scale of the head),
+## top (0 tee, 1 shirt, 2 sweatshirt, 3 striped, 4 flannel, 5 denim jacket,
+## 6 windbreaker, 7 polo), bottom (0 jeans, 1 cargo, 2 shorts, 3 skirt,
+## 4 baggy jeans, 5 track pants), shoes (0 trainers, 1 high-tops, 2 boots,
+## 3 sandals), face (0, 1, 4, 5 boys; 2, 3, 6, 7 girls; 8 man, 9 woman),
+## hair_style (0 crop, 1 curtains, 2 curls, 3 mullet, 4 long, 5 ponytail,
+## 6 coils, 7 buzz, 8 bob, 9 braids, 10 receding).
 
 const Person := preload("res://shaders/person.gdshader")
 const Atlas := preload("res://textures/people.png")
@@ -53,6 +57,20 @@ const PLAIN_RECT := Rect2(896, 768, 128, 128)
 const HAND_RECT := Rect2(896, 896, 64, 128)
 const WATCH_RECT := Rect2(960, 896, 64, 128)
 
+const HIGHTOP_RECT := Rect2(1536, 256, 256, 160)
+const BOOT_RECT := Rect2(1792, 256, 256, 160)
+
+
+static func _top_rect(top: int) -> Rect2:
+	return Rect2(256 * top if top < 4 else 1024 + 256 * (top - 4), 0, 256, 256)
+
+
+static func _face_rect(face: int) -> Rect2:
+	if face >= 8:
+		return Rect2(1024 + 256 * (face - 8), 768, 256, 256)
+	return Rect2(256 * face if face < 4 else 1024 + 256 * (face - 4), 512, 256, 256)
+
+
 const HEAD_Y0 := 1.534  # under the chin
 const HEAD_Y1 := 1.815  # crown
 # Skull profile: height 0..1, half width, z of the front, z of the back.
@@ -70,8 +88,13 @@ const HAIRLINES := [
 	[[0, 0.80], [35, 0.78], [65, 0.64], [90, 0.58], [120, 0.30], [180, 0.14]],
 	[[0, 0.82], [20, 0.78], [45, 0.68], [68, 0.46], [90, 0.30], [120, 0.20], [180, 0.14]],
 	[[0, 0.82], [35, 0.78], [65, 0.62], [90, 0.52], [120, 0.32], [180, 0.22]],
+	[[0, 0.80], [35, 0.79], [65, 0.66], [90, 0.55], [120, 0.34], [180, 0.22]],
+	[[0, 0.81], [35, 0.79], [65, 0.68], [90, 0.62], [120, 0.42], [180, 0.28]],
+	[[0, 0.80], [20, 0.77], [45, 0.66], [68, 0.44], [90, 0.26], [120, 0.18], [180, 0.14]],
+	[[0, 0.83], [35, 0.80], [65, 0.66], [90, 0.56], [120, 0.34], [180, 0.22]],
+	[[0, 0.985], [35, 0.95], [55, 0.80], [90, 0.60], [120, 0.42], [180, 0.30]],
 ]
-const HAIR_THICK := [0.009, 0.019, 0.030, 0.013, 0.017, 0.011]
+const HAIR_THICK := [0.009, 0.019, 0.030, 0.013, 0.017, 0.011, 0.032, 0.0035, 0.018, 0.008, 0.006]
 
 
 class Part:
@@ -90,7 +113,7 @@ static var _parts := {}
 
 static func _uv(rect: Rect2, u: float, v: float) -> Vector2:
 	return (rect.position + Vector2(1.5, 1.5) + Vector2(clampf(u, 0.0, 1.0), clampf(v, 0.0, 1.0))
-		* (rect.size - Vector2(3, 3))) / 1024.0
+		* (rect.size - Vector2(3, 3))) / Vector2(2048.0, 1024.0)
 
 
 static func _bind(bone: int, other := -1, mix := 0.0) -> Array:
@@ -252,7 +275,7 @@ static func _head(part: Part, face: int, detail: bool) -> void:
 	for i in range(half.size() - 1, 0, -1):
 		angles.append(-half[i])
 	angles.append_array(half)
-	var rect := Rect2(256 * face, 512, 256, 256)
+	var rect := _face_rect(face)
 	var rows := []
 	var uvs := []
 	var cols := []
@@ -316,6 +339,12 @@ static func _hair(part: Part, style: int, detail: bool) -> void:
 				depth += 0.010 * (_bump(deg, 28.0, 16.0) + _bump(deg, -28.0, 16.0)) * sin(f * PI)
 			elif style == 2 and detail:  # curls
 				depth *= 1.0 + 0.42 * sin(k * 2.35 + i * 1.1) * sin(i * 2.6 + k * 0.9)
+			elif style == 6:  # tight coils: a rounded shape with small, even bumps
+				depth = thick * (0.45 + 0.55 * smoothstep(0.0, 0.35, f)) + 0.003
+				if detail:
+					depth *= 1.0 + 0.13 * sin(k * 3.0 + i * 1.9) * sin(i * 3.4 + k * 1.7)
+			elif style == 9 and detail:  # rows of small braids close to the head
+				depth *= 1.0 + 0.55 * absf(sin(k * PI * 0.5))
 			elif i > 0 and i < steps and detail:
 				depth *= 1.0 + 0.16 * sin(k * 2.1 + i * 0.7)
 			var at := p + out * depth
@@ -328,13 +357,30 @@ static func _hair(part: Part, style: int, detail: bool) -> void:
 		cols.append(_colour(HAIR, 0.80 + 0.28 * f))
 		binds.append(_bind(HEAD))
 	_grid(part, rows, uvs, cols, binds)
-	if style == 3 or style == 4:
+	if style == 9:
+		# Braids hanging behind the ears and down the back.
+		var segments := 7 if detail else 4
+		for spot in [[-0.085, 0.050], [-0.052, 0.098], [-0.012, 0.110], [0.030, 0.108], [0.068, 0.084], [0.088, 0.046]]:
+			var x: float = spot[0]
+			var z: float = spot[1]
+			var rings := []
+			for i in (9 if detail else 4):
+				var f := i / (8.0 if detail else 3.0)
+				var r := 0.014 * (1.0 - 0.3 * f) * (1.18 if i % 2 == 0 else 0.86)
+				rings.append([1.68 - f * 0.36, x * (1.0 + f * 0.15), z + f * 0.05, r, r,
+					_bind(HEAD, CHEST, clampf(f * 1.4, 0.0, 0.9)), 0.95])
+			_tube(part, rings, HAIR_RECT, HAIR, 1.70, 1.30, segments)
+	elif style == 3 or style == 4 or style == 8:
 		# Hair falling behind the neck (and at the sides when long).
 		var long := style == 4
-		var wrap := 0.20 if long else -0.55
+		var bob := style == 8
+		var wrap := 0.20 if long or bob else -0.55
 		var drop := [[1.69, 0.093, 0.108, 0.012, 0.0], [1.62, 0.100, 0.108, 0.014, 0.0],
 			[1.55, 0.098, 0.098, 0.026, 0.25], [1.47, 0.112, 0.086, 0.052, 0.65], [1.40, 0.096, 0.070, 0.066, 0.9]]
-		if not long:
+		if bob:  # cut level with the chin
+			drop = [[1.69, 0.093, 0.108, 0.012, 0.0], [1.63, 0.103, 0.108, 0.012, 0.0],
+				[1.565, 0.108, 0.104, 0.016, 0.0], [1.535, 0.098, 0.096, 0.018, 0.1]]
+		elif not long:
 			drop = [[1.68, 0.093, 0.108, 0.012, 0.0], [1.61, 0.078, 0.096, 0.018, 0.0],
 				[1.545, 0.062, 0.086, 0.022, 0.2], [1.49, 0.030, 0.082, 0.028, 0.5]]
 		var segments := 14 if detail else 7
@@ -365,7 +411,7 @@ static func _hair(part: Part, style: int, detail: bool) -> void:
 
 # Torso: height, z, half width, half depth, chest bone share, shade.
 const TORSO := [
-	[0.920, 0.002, 0.157, 0.114, 0.10, 0.86], [0.935, 0.002, 0.162, 0.118, 0.14, 1.0],
+	[0.895, 0.002, 0.160, 0.119, 0.08, 0.86], [0.915, 0.002, 0.164, 0.122, 0.10, 1.0],
 	[0.990, 0.000, 0.148, 0.106, 0.35, 0.98], [1.055, 0.000, 0.139, 0.100, 0.60, 1.0],
 	[1.115, -0.002, 0.140, 0.103, 0.85, 1.0], [1.175, -0.004, 0.151, 0.112, 1.0, 1.0],
 	[1.245, -0.008, 0.167, 0.124, 1.0, 1.0], [1.320, -0.008, 0.180, 0.126, 1.0, 1.0],
@@ -373,6 +419,11 @@ const TORSO := [
 	[1.465, 0.004, 0.182, 0.084, 1.0, 1.0], [1.494, 0.006, 0.122, 0.072, 1.0, 0.96],
 	[1.515, 0.005, 0.066, 0.058, 1.0, 0.80],
 ]
+
+
+## Thick clothes stand further off the body.
+static func _bulk(top: int) -> float:
+	return 1.07 if top == 2 or top == 6 else (1.045 if top == 5 else 1.0)
 
 
 ## Half width, half depth and z of the torso at height `y`.
@@ -390,8 +441,8 @@ static func _torso_at(y: float, female: bool, bulk: float) -> Vector3:
 
 
 static func _torso(part: Part, top: int, female: bool, detail: bool) -> void:
-	var bulk := 1.07 if top == 2 else 1.0
-	var rect := Rect2(256 * top, 0, 256, 256)
+	var bulk := _bulk(top)
+	var rect := _top_rect(top)
 	var rings := []
 	for row in (TORSO if detail else [TORSO[0], TORSO[2], TORSO[4], TORSO[6], TORSO[8], TORSO[10], TORSO[12]]):
 		var at := _torso_at(row[0], female, bulk)
@@ -402,7 +453,7 @@ static func _torso(part: Part, top: int, female: bool, detail: bool) -> void:
 	_tube(part, [[1.488, 0.0, 0.004, 0.078, 0.066, _bind(CHEST), 0.82],
 		[1.512 if top == 0 or top == 3 else 1.530, 0.0, 0.004, 0.058, 0.056, _bind(CHEST), 0.90],
 		[1.502, 0.0, 0.004, 0.050, 0.050, _bind(CHEST), 0.55]], PLAIN_RECT, TOP, 1.53, 1.48, segments)
-	if top == 1 and detail:  # collar points
+	if top in [1, 4, 5, 7] and detail:  # collar points
 		for side in [-1.0, 1.0]:
 			var rows := [PackedVector3Array([Vector3(side * 0.008, 1.522, -0.058), Vector3(side * 0.052, 1.520, -0.040)]),
 				PackedVector3Array([Vector3(side * 0.050, 1.452, -0.108), Vector3(side * 0.100, 1.484, -0.078)])]
@@ -421,14 +472,14 @@ static func _arm(part: Part, side: float, top: int, detail: bool) -> void:
 	var upper := ARM_L if side < 0 else ARM_R
 	var fore := FORE_L if side < 0 else FORE_R
 	var segments := 12 if detail else 6
-	var rect := Rect2(256 * top, 0, 256, 256)
+	var rect := _top_rect(top)
 	var shoulder := [[1.458, side * 0.146, 0.0, 0.024, 0.040, _bind(CHEST), 1.0],
 		[1.444, side * 0.194, 0.0, 0.050, 0.062, _bind(CHEST, upper, 0.3), 1.0],
 		[1.402, side * 0.213, 0.0, 0.056, 0.066, _bind(CHEST, upper, 0.65), 1.0],
 		[1.340, side * 0.231, 0.0, 0.054, 0.060, _bind(upper), 1.0]]
-	var long := top == 1 or top == 2
+	var long := top in [1, 2, 4, 5, 6]
 	var sleeve: Array = shoulder.duplicate()
-	if top == 2:  # sweatshirt: sleeves to the wrist, gathered at a ribbed cuff
+	if top in [2, 5, 6]:  # sweatshirt: sleeves to the wrist, gathered at a ribbed cuff
 		sleeve.append_array([[1.230, side * 0.246, 0.0, 0.052, 0.055, _bind(upper), 1.0],
 			[1.150, side * 0.260, 0.002, 0.047, 0.050, _bind(upper, fore, 0.3), 0.90],
 			[1.115, side * 0.264, 0.0, 0.051, 0.054, _bind(upper, fore, 0.7), 1.02],
@@ -437,7 +488,7 @@ static func _arm(part: Part, side: float, top: int, detail: bool) -> void:
 			[0.915, side * 0.282, 0.0, 0.033, 0.036, _bind(fore), 0.72],
 			[0.878, side * 0.285, 0.0, 0.031, 0.034, _bind(fore), 0.80],
 			[0.876, side * 0.285, 0.0, 0.022, 0.026, _bind(fore), 0.50]])
-	elif top == 1:  # shirt: sleeves rolled to the elbow
+	elif top == 1 or top == 4:  # shirts: sleeves rolled to the elbow
 		sleeve.append_array([[1.235, side * 0.245, 0.0, 0.049, 0.052, _bind(upper), 1.0],
 			[1.180, side * 0.254, 0.0, 0.046, 0.049, _bind(upper), 0.96],
 			[1.170, side * 0.256, 0.0, 0.052, 0.055, _bind(upper), 1.08],
@@ -461,9 +512,9 @@ static func _arm(part: Part, side: float, top: int, detail: bool) -> void:
 		[0.970, side * 0.277, 0.0, 0.031, 0.034, _bind(fore), 1.0],
 		[0.900, side * 0.283, -0.002, 0.021, 0.028, _bind(fore), 1.0],
 		[0.868, side * 0.286, -0.004, 0.019, 0.029, _bind(fore), 1.0]]
-	if top == 2:
+	if top in [2, 5, 6]:
 		skin = skin.slice(6)
-	elif top == 1:
+	elif top == 1 or top == 4:
 		skin = skin.slice(3)
 	_tube(part, skin, ARM_RECT, SKIN, 1.45, 0.83, segments)
 
@@ -492,6 +543,37 @@ static func _arm(part: Part, side: float, top: int, detail: bool) -> void:
 		[0.778, side * 0.271, -0.061, 0.003, 0.004, _bind(fore), 1.0]], HAND_RECT, SKIN, 0.85, 0.775, 7)
 
 
+## Thin frames in front of the eyes, with arms back to the ears.
+static func _glasses(part: Part) -> void:
+	var uv := _uv(WATCH_RECT, 0.03, 0.03)  # the dark corner of the watch region
+	var t := (1.668 - HEAD_Y0) / (HEAD_Y1 - HEAD_Y0)
+	for side in [-1.0, 1.0]:
+		var centre := _head_point(side * 21.0, t)
+		centre.z = _head_point(0.0, t).z - 0.006
+		var outer := PackedVector3Array()
+		var inner := PackedVector3Array()
+		var uvs := PackedVector2Array()
+		for k in 11:
+			var a := TAU * (k % 10) / 10.0
+			var at := Vector3(_super(cos(a), 3.0), _super(sin(a), 3.0), 0)
+			var back := Vector3(0, 0, absf(at.x) * 0.006 if at.x * side > 0.0 else 0.0)
+			outer.append(centre + at * Vector3(0.026, 0.018, 0) + back)
+			inner.append(centre + at * Vector3(0.022, 0.0145, 0) + back)
+			uvs.append(uv)
+		_grid(part, [outer, inner], [uvs, uvs], [_colour(SKIN), _colour(SKIN)], [_bind(HEAD), _bind(HEAD)], false, true)
+		var hinge := centre + Vector3(side * 0.026, 0.008, 0.005)
+		var ear := _head_point(side * 92.0, t + 0.02) + Vector3(side * 0.012, 0, 0)
+		_grid(part, [PackedVector3Array([hinge, ear]), PackedVector3Array([hinge - Vector3(0, 0.0045, 0), ear - Vector3(0, 0.0045, 0)])],
+			[PackedVector2Array([uv, uv]), PackedVector2Array([uv, uv])], [_colour(SKIN), _colour(SKIN)],
+			[_bind(HEAD), _bind(HEAD)], false, true)
+	var bridge := _head_point(0.0, t)
+	bridge.z -= 0.008
+	_grid(part, [PackedVector3Array([bridge + Vector3(-0.006, 0.006, 0), bridge + Vector3(0.006, 0.006, 0)]),
+		PackedVector3Array([bridge + Vector3(-0.006, 0.002, 0), bridge + Vector3(0.006, 0.002, 0)])],
+		[PackedVector2Array([uv, uv]), PackedVector2Array([uv, uv])], [_colour(SKIN), _colour(SKIN)],
+		[_bind(HEAD), _bind(HEAD)], false, true)
+
+
 static func _watch(part: Part) -> void:
 	_tube(part, [[0.888, -0.284, -0.002, 0.0225, 0.0298, _bind(FORE_L), 1.0],
 		[0.912, -0.282, -0.002, 0.0240, 0.0310, _bind(FORE_L), 1.0]], WATCH_RECT, TOP, 0.912, 0.888, 12)
@@ -502,20 +584,24 @@ static func _legs(part: Part, bottom: int, female: bool, detail: bool) -> void:
 	var segments := 16 if detail else 8
 	var hip := 1.0 if not female else 1.02
 	if bottom != 3:
-		_tube(part, [[0.800, 0.0, 0.004, 0.050, 0.050, _bind(HIPS), 0.7],
-			[0.835, 0.0, 0.004, 0.122, 0.092, _bind(HIPS), 0.86],
-			[0.880, 0.0, 0.006, 0.156 * hip, 0.114, _bind(HIPS), 1.0],
-			[0.935, 0.0, 0.004, 0.149 * hip, 0.107, _bind(HIPS), 1.0],
+		_tube(part, [[0.800, 0.0, 0.026, 0.040, 0.026, _bind(HIPS), 0.9],
+			[0.835, 0.0, 0.022, 0.105, 0.062, _bind(HIPS), 0.95],
+			[0.880, 0.0, 0.018, 0.150 * hip, 0.090, _bind(HIPS), 1.0],
+			[0.935, 0.0, 0.008, 0.147 * hip, 0.100, _bind(HIPS), 1.0],
 			[0.990, 0.0, 0.000, 0.132, 0.091, _bind(HIPS, CHEST, 0.3), 1.0],
 			[0.998, 0.0, 0.000, 0.120, 0.082, _bind(HIPS, CHEST, 0.3), 0.6]],
 			HIPS_RECT, BOTTOM, 0.995, 0.80, 20 if detail else 10, 2.3)
 	var rect := Rect2(256 * (2 if bottom == 3 else bottom), 256, 256, 256)
+	if bottom == 4:
+		rect = Rect2(0, 256, 256, 256)
+	elif bottom == 5:
+		rect = Rect2(1024, 256, 256, 256)
 	for side in [-1.0, 1.0]:
 		var thigh := THIGH_L if side < 0 else THIGH_R
 		var shin := SHIN_L if side < 0 else SHIN_R
-		var bare := bottom >= 2
-		var rings := [[0.940, side * 0.078, 0.002, 0.066, 0.092, _bind(HIPS, thigh, 0.3), 0.85],
-			[0.870, side * 0.090, 0.004, 0.084, 0.100, _bind(HIPS, thigh, 0.6), 0.95],
+		var bare := bottom == 2 or bottom == 3  # shorts and skirts
+		var rings := [[0.940, side * 0.069, 0.004, 0.073, 0.096, _bind(HIPS, thigh, 0.25), 0.96],
+			[0.870, side * 0.086, 0.002, 0.086, 0.104, _bind(HIPS, thigh, 0.6), 1.0],
 			[0.780, side * 0.095, 0.002, 0.081, 0.089, _bind(thigh), 1.0],
 			[0.670, side * 0.098, 0.000, 0.069, 0.076, _bind(thigh), 1.0],
 			[0.570, side * 0.100, -0.002, 0.060, 0.066, _bind(thigh, shin, 0.1), 1.0]]
@@ -543,6 +629,12 @@ static func _legs(part: Part, bottom: int, female: bool, detail: bool) -> void:
 				[0.162, side * 0.102, 0.006, 0.037, 0.041, _bind(shin), 1.0, SKIN],
 				[0.080, side * 0.102, 0.006, 0.037, 0.041, _bind(shin), 0.9, SKIN]]
 		rings.append_array(lower)
+		if bottom == 4 or bottom == 5:  # loose trousers, wider the lower they go
+			var loose := 1.24 if bottom == 4 else 1.12
+			for r in rings:
+				if r[0] < 0.70:
+					r[3] *= loose
+					r[4] *= loose
 		if bottom == 3:  # hidden above the knee-length hem
 			rings = [[0.700, side * 0.098, 0.000, 0.052, 0.058, _bind(thigh), 0.7, SKIN]] + lower
 		if not detail:
@@ -560,7 +652,7 @@ static func _legs(part: Part, bottom: int, female: bool, detail: bool) -> void:
 ## A knee-length skirt whose lower rows follow the thighs.
 static func _skirt(part: Part, detail: bool) -> void:
 	var segments := 24 if detail else 12
-	var rings := [[0.995, 0.128, 0.090, 0.0], [0.955, 0.152, 0.112, 0.08], [0.880, 0.176, 0.134, 0.45],
+	var rings := [[0.995, 0.128, 0.090, 0.0], [0.952, 0.142, 0.103, 0.08], [0.880, 0.176, 0.134, 0.45],
 		[0.750, 0.192, 0.158, 0.80], [0.600, 0.208, 0.178, 0.92], [0.580, 0.210, 0.180, 0.94]]
 	var rows := []
 	var uvs := []
@@ -587,8 +679,8 @@ static func _skirt(part: Part, detail: bool) -> void:
 	_grid(part, rows, uvs, cols, binds, true, false)
 
 
-## Trainers: an upper and a sole, lofted from heel to toe.
-static func _shoe(part: Part, side: float, detail: bool) -> void:
+## Footwear: 0 trainers, 1 high-tops, 2 boots, 3 sandals.
+static func _shoe(part: Part, side: float, kind: int, detail: bool) -> void:
 	var foot := FOOT_L if side < 0 else FOOT_R
 	var segments := 16 if detail else 8
 	var x := side * 0.104
@@ -599,6 +691,34 @@ static func _shoe(part: Part, side: float, detail: bool) -> void:
 		[-0.140, 0.016, 0.062, 0.019], [-0.188, 0.018, 0.038, 0.016], [-0.200, 0.020, 0.004, 0.004]]
 	if not detail:
 		upper = [upper[0], upper[2], upper[5], upper[8]]
+	var uv_rect := SHOE_RECT
+	if kind == 1:
+		uv_rect = HIGHTOP_RECT
+	elif kind == 2:
+		uv_rect = BOOT_RECT
+	if kind == 3:
+		# A bare foot with a row of toes, held by leather straps.
+		upper = [[0.072, 0.040, 0.004, 0.004], [0.060, 0.050, 0.038, 0.036], [0.010, 0.054, 0.042, 0.040],
+			[-0.080, 0.040, 0.047, 0.024], [-0.140, 0.034, 0.050, 0.017], [-0.165, 0.030, 0.040, 0.012],
+			[-0.170, 0.028, 0.004, 0.004]]
+		if not detail:
+			upper = [upper[0], upper[2], upper[4], upper[6]]
+		_tube(part, [[0.155, x - side * 0.002, 0.008, 0.033, 0.037, _bind(foot), 1.0],
+			[0.070, x, 0.012, 0.036, 0.044, _bind(foot), 1.0]], PLAIN_RECT, SKIN, 0.16, 0.06, segments / 2 + 2)
+		for strap in [[0.012, 0.058, 0.049], [-0.105, 0.036, 0.055]]:
+			var rows := [PackedVector3Array(), PackedVector3Array()]
+			var uvs := [PackedVector2Array(), PackedVector2Array()]
+			for k in 9:
+				var a := PI * k / 8.0
+				for edge in 2:
+					rows[edge].append(Vector3(x + cos(a) * strap[2], 0.022 + sin(a) * strap[1], strap[0] + edge * 0.026))
+					uvs[edge].append(_uv(PLAIN_RECT, 0.5, 0.5))
+			_grid(part, rows, uvs, [_colour(SHOE), _colour(SHOE)], [_bind(foot), _bind(foot)], false, true)
+	elif kind > 0:  # the shaft around the ankle
+		var top := 0.175 if kind == 1 else 0.235
+		_tube(part, [[top, x, 0.006, 0.054, 0.058, _bind(SHIN_L if side < 0 else SHIN_R, foot, 0.2), 0.75],
+			[top - 0.012, x, 0.006, 0.060, 0.066, _bind(foot), 1.0],
+			[0.055, x, 0.010, 0.059, 0.070, _bind(foot), 1.0]], uv_rect, SHOE, top, 0.02, segments, 2.0, 0.25, 0.5)
 	for pass_index in 2:
 		var rings: Array = upper if pass_index == 0 else sole
 		var rows := []
@@ -613,13 +733,15 @@ static func _shoe(part: Part, side: float, detail: bool) -> void:
 				var y: float = ring[1] + _super(sin(a), 2.4) * ring[3]
 				row.append(Vector3(x + _super(cos(a), 2.4) * ring[2], maxf(y, 0.004), ring[0]))
 				var v: float = (0.094 - ring[0]) / 0.294
-				if pass_index == 0:
-					uv.append(_uv(SHOE_RECT, float(k) / segments, v))
-				else:  # the dark strip of the atlas region
-					uv.append(_uv(SHOE_RECT, 0.68 + 0.14 * float(k) / segments, v))
+				if pass_index == 0 and kind == 3:
+					uv.append(_uv(HAND_RECT, float(k) / segments, v))
+				elif pass_index == 0:
+					uv.append(_uv(uv_rect, float(k) / segments, v))
+				else:  # the sole strip of the atlas region
+					uv.append(_uv(uv_rect, 0.68 + 0.14 * float(k) / segments, v))
 			rows.append(row)
 			uvs.append(uv)
-			cols.append(_colour(SHOE))
+			cols.append(_colour(SKIN if kind == 3 and pass_index == 0 else SHOE))
 			binds.append(_bind(foot))
 		_grid(part, rows, uvs, cols, binds)
 
@@ -681,28 +803,35 @@ static func _add(whole: Part, key: String, build: Callable) -> void:
 
 
 static func _mesh(female: bool, top: int, bottom: int, face: int, style: int, bag: bool,
-		watch: bool, detail: bool) -> ArrayMesh:
-	var key := "%d%d%d%d%d%d%d%d" % [int(female), top, bottom, face, style, int(bag), int(watch), int(detail)]
+		watch: bool, shoes: int, glasses: bool, detail: bool) -> ArrayMesh:
+	if not detail:  # far off these cannot be told apart
+		face = 2 if female else 0
+		watch = false
+		glasses = false
+	var key := "%d_%d_%d_%d_%d_%d_%d_%d_%d_%d" % [int(female), top, bottom, face, style, int(bag), int(watch),
+		shoes, int(glasses), int(detail)]
 	if _meshes.has(key):
 		return _meshes[key]
 	# Each piece is built once and shared by everyone who wears it.
 	var part := Part.new()
 	var lod := int(detail)
 	_add(part, "torso%d%d%d" % [top, int(female), lod], func(p: Part): _torso(p, top, female, detail))
-	_add(part, "head%d%d" % [face, lod], func(p: Part): _head(p, face, detail))
-	_add(part, "hair%d%d" % [style, lod], func(p: Part): _hair(p, style, detail))
+	_add(part, "head%d_%d" % [face, lod], func(p: Part): _head(p, face, detail))
+	_add(part, "hair%d_%d" % [style, lod], func(p: Part): _hair(p, style, detail))
 	_add(part, "legs%d%d%d" % [bottom, int(female), lod], func(p: Part): _legs(p, bottom, female, detail))
 	_add(part, "arms%d%d" % [top, lod], func(p: Part):
 		for side in [-1.0, 1.0]:
 			_arm(p, side, top, detail))
-	_add(part, "shoes%d" % lod, func(p: Part):
+	_add(part, "shoes%d%d" % [shoes, lod], func(p: Part):
 		for side in [-1.0, 1.0]:
-			_shoe(p, side, detail))
-	if watch and detail:
+			_shoe(p, side, shoes, detail))
+	if watch:
 		_add(part, "watch", func(p: Part): _watch(p))
+	if glasses:
+		_add(part, "glasses", func(p: Part): _glasses(p))
 	if bag:
-		var bulk := 1.07 if top == 2 else 1.0
-		_add(part, "bag%d%.2f%d" % [int(female), bulk, lod], func(p: Part): _bag_body(p, female, bulk, detail))
+		var bulk := _bulk(top)
+		_add(part, "bag%d_%.3f_%d" % [int(female), bulk, lod], func(p: Part): _bag_body(p, female, bulk, detail))
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = part.v
@@ -744,6 +873,8 @@ static func make(look: Dictionary, lod := false) -> Dictionary:
 	var face: int = look.get("face", 2 if female else 0)
 	var style: int = look.get("hair_style", 4 if long_hair else 1)
 	var bag = look.get("bag")
+	var shoes: int = look.get("shoes", 0)
+	var glasses: bool = look.get("glasses", false)
 
 	var material := ShaderMaterial.new()
 	material.shader = Person
@@ -764,11 +895,12 @@ static func make(look: Dictionary, lod := false) -> Dictionary:
 		skeleton.set_bone_rest(i, Transform3D(Basis(), at))
 	skeleton.reset_bone_poses()
 
-	var watch := face % 2 == 0
-	var near := _instance(skeleton, _mesh(female, top, bottom, face, style, bag != null, watch, true), material)
+	skeleton.set_bone_pose_scale(HEAD, look.get("head", Vector3.ONE))
+	var watch := face % 2 == 0 and not top in [2, 5, 6]
+	var near := _instance(skeleton, _mesh(female, top, bottom, face, style, bag != null, watch, shoes, glasses, true), material)
 	var far: MeshInstance3D = null
 	if lod:
-		far = _instance(skeleton, _mesh(female, top, bottom, face, style, bag != null, watch, false), material)
+		far = _instance(skeleton, _mesh(female, top, bottom, face, style, bag != null, watch, shoes, glasses, false), material)
 
 	var root := Node3D.new()
 	root.add_child(skeleton)
@@ -776,7 +908,7 @@ static func make(look: Dictionary, lod := false) -> Dictionary:
 
 
 ## Detailed close by, the light mesh further off, nothing beyond `end`.
-static func set_range(parts: Dictionary, end: float, switch := 12.0) -> void:
+static func set_range(parts: Dictionary, end: float, switch := 9.0) -> void:
 	var near: MeshInstance3D = parts.mesh
 	var far: MeshInstance3D = parts.far
 	if far == null:
@@ -823,6 +955,35 @@ static func talk(parts: Dictionary, time: float) -> void:
 	_turn(skeleton, HEAD, 0.05 * sin(time * 3.1), 0.035 * sin(time * 2.2))
 	_turn(skeleton, ARM_R, 0.34 + 0.08 * beat, 0.10)
 	_turn(skeleton, FORE_R, 1.15 + 0.28 * beat, -0.10)
+
+
+## Sitting on a bench or a chair. `pose` 0 hands in the lap, 1 arms on a table,
+## 2 telling something with a hand. `look` turns the head, `time` moves it all.
+static func seated(parts: Dictionary, pose: int, thigh: float, knee: float, look: float, time: float) -> void:
+	var skeleton: Skeleton3D = parts.skeleton
+	var beat := sin(time * 5.0)
+	var lean: float = [0.04, 0.16, 0.02][pose]
+	_turn(skeleton, CHEST, -lean)
+	skeleton.set_bone_pose_rotation(HEAD, Quaternion(Vector3.UP, look)
+		* Quaternion(Vector3.RIGHT, lean * 0.6 + 0.03 * sin(time * 1.3)))
+	for side in [-1.0, 1.0]:
+		var left: bool = side < 0
+		_turn(skeleton, THIGH_L if left else THIGH_R, thigh, 0.06 * side)
+		_turn(skeleton, SHIN_L if left else SHIN_R, -knee)
+		_turn(skeleton, FOOT_L if left else FOOT_R, knee - thigh)
+		var arm: float = [0.30, 0.62, 0.30][pose]
+		var elbow: float = [0.85, 0.98, 0.85][pose]
+		if pose == 2 and not left:
+			arm = 0.55 + 0.08 * beat
+			elbow = 1.35 + 0.25 * beat
+		_turn(skeleton, ARM_L if left else ARM_R, arm, 0.05 * side)
+		_turn(skeleton, FORE_L if left else FORE_R, elbow, -0.12 * side)
+
+
+## Turn only the head, for someone glancing at a neighbour.
+static func glance(parts: Dictionary, look: float, nod := 0.0) -> void:
+	var skeleton: Skeleton3D = parts.skeleton
+	skeleton.set_bone_pose_rotation(HEAD, Quaternion(Vector3.UP, look) * Quaternion(Vector3.RIGHT, nod))
 
 
 ## Seated on a saddle, hands towards the handlebar.

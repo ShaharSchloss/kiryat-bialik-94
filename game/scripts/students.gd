@@ -17,32 +17,90 @@ var _talking := -1
 var _talk_at := Vector3.ZERO
 var _talk_time := 0.0
 var _rng := RandomNumberGenerator.new()
+var _count := 0
+var _seated: Array = []
+## Indoor groups, drawn only while the camera is by their room.
+var _zones := {}
 var _shadow_mesh: PlaneMesh
 var _shadow_mat: StandardMaterial3D
 
 
+# A mixed Israeli school: skin, hair and features differ from person to person.
+# Clothes, shoes, lines and behaviour are picked separately from all of these.
+const SKINS := [Color(0.88, 0.68, 0.55), Color(0.85, 0.65, 0.52), Color(0.77, 0.55, 0.41),
+	Color(0.68, 0.47, 0.33), Color(0.58, 0.39, 0.27), Color(0.45, 0.29, 0.20), Color(0.35, 0.23, 0.16)]
+const HAIRS := [Color(0.06, 0.045, 0.04), Color(0.14, 0.085, 0.05), Color(0.29, 0.17, 0.08),
+	Color(0.47, 0.32, 0.16), Color(0.78, 0.60, 0.30), Color(0.60, 0.45, 0.23), Color(0.48, 0.19, 0.08)]
+## Ranges that go together loosely: skin, hair colour, boys' and girls' faces
+## (the odd ones have lighter eyes) and hair styles.
+const COLOURING := [
+	{"skin": [0, 0, 1], "hair": [4, 5, 3, 6, 2, 1], "boy": [5, 1, 0], "girl": [7, 3, 2],
+		"cut": [0, 1, 3, 7], "long": [4, 5, 8, 1]},
+	{"skin": [2, 3, 3, 4], "hair": [0, 1, 1, 2], "boy": [0, 4, 1], "girl": [2, 6, 3],
+		"cut": [0, 1, 2, 7, 2], "long": [4, 2, 5, 8]},
+	{"skin": [5, 6, 6], "hair": [0, 0, 1], "boy": [0, 4], "girl": [2, 6],
+		"cut": [6, 7, 6, 0], "long": [9, 6, 5, 9]},
+	{"skin": [1, 2, 3], "hair": [1, 2, 3, 0], "boy": [0, 1, 4, 5], "girl": [2, 3, 6, 7],
+		"cut": [0, 1, 2, 3], "long": [4, 5, 1, 8]},
+]
+## Handed out in turn, so that any group has a mix.
+const MIX := [0, 1, 2, 3, 1, 0, 3, 2, 1, 0, 3, 1, 2]
+const SHIRTS := [Color(0.86, 0.85, 0.80), Color(0.45, 0.62, 0.85), Color(0.15, 0.25, 0.55),
+	Color(0.75, 0.16, 0.14), Color(0.18, 0.45, 0.28), Color(0.95, 0.78, 0.25), Color(0.12, 0.12, 0.13),
+	Color(0.88, 0.45, 0.55), Color(0.10, 0.56, 0.56), Color(0.92, 0.46, 0.10), Color(0.45, 0.08, 0.14),
+	Color(0.56, 0.46, 0.74), Color(0.42, 0.44, 0.22), Color(0.52, 0.52, 0.54), Color(0.86, 0.85, 0.80)]
+const PANTS := [Color(0.13, 0.22, 0.40), Color(0.30, 0.42, 0.62), Color(0.52, 0.64, 0.80),
+	Color(0.10, 0.10, 0.11), Color(0.20, 0.25, 0.31), Color(0.23, 0.27, 0.19), Color(0.26, 0.28, 0.36)]
+const SHOES := [
+	[Color(0.88, 0.87, 0.83), Color(0.88, 0.87, 0.83), Color(0.14, 0.14, 0.15), Color(0.24, 0.35, 0.62), Color(0.68, 0.14, 0.12)],
+	[Color(0.12, 0.12, 0.13), Color(0.70, 0.12, 0.12), Color(0.88, 0.86, 0.80), Color(0.12, 0.18, 0.38)],
+	[Color(0.10, 0.09, 0.09), Color(0.36, 0.22, 0.12), Color(0.16, 0.12, 0.10)],
+	[Color(0.45, 0.28, 0.15), Color(0.26, 0.16, 0.09)],
+]
+
+
+func _pick(list: Array):
+	return list[_rng.randi() % list.size()]
+
+
 func _look() -> Dictionary:
-	var shirts := [Color(0.86, 0.85, 0.80), Color(0.45, 0.62, 0.85), Color(0.15, 0.25, 0.55),
-		Color(0.75, 0.16, 0.14), Color(0.18, 0.45, 0.28), Color(0.95, 0.78, 0.25), Color(0.12, 0.12, 0.13)]
-	var pants := [Color(0.13, 0.22, 0.40), Color(0.30, 0.42, 0.62), Color(0.10, 0.10, 0.11), Color(0.50, 0.42, 0.28)]
-	var hairs := [Color(0.08, 0.05, 0.03), Color(0.24, 0.13, 0.05), Color(0.45, 0.30, 0.12)]
-	var skins := [Color(0.72, 0.50, 0.37), Color(0.82, 0.62, 0.48), Color(0.58, 0.39, 0.28)]
-	var girl := _rng.randf() < 0.5
-	var bags := [null, Color(0.48, 0.06, 0.07), Color(0.08, 0.14, 0.32), Color(0.06, 0.06, 0.07)]
-	var skirt := girl and _rng.randf() < 0.35
-	var styles := [4, 5, 4, 1] if girl else [0, 1, 2, 3, 0]
-	return {"shirt": shirts[_rng.randi() % shirts.size()], "pants": pants[_rng.randi() % pants.size()],
-		"hair": hairs[_rng.randi() % hairs.size()], "skin": skins[_rng.randi() % skins.size()],
-		"bag": bags[_rng.randi() % bags.size()], "female": girl, "long_hair": girl, "skirt": skirt,
-		"top": _rng.randi() % 4, "bottom": 3 if skirt else [0, 0, 0, 1, 2][_rng.randi() % 5],
-		"face": (2 if girl else 0) + _rng.randi() % 2, "hair_style": styles[_rng.randi() % styles.size()]}
+	var kin: Dictionary = COLOURING[MIX[_count % MIX.size()]]
+	var girl := (_count * 7 + _rng.randi() % 3) % 2 == 0
+	_count += 1
+	var bottom: int = _pick([0, 0, 1, 3, 3, 2, 4, 5] if girl else [0, 0, 4, 4, 1, 2, 5, 0])
+	var shoes: int = _pick([0, 0, 0, 1, 1, 2, 3])
+	var top := _rng.randi() % 8
+	var shirt: Color = _pick(SHIRTS)
+	if top == 5:  # denim jacket
+		shirt = _pick([PANTS[0], PANTS[1], PANTS[2], PANTS[3]])
+	var height := _rng.randf_range(0.89, 1.02) if girl else _rng.randf_range(0.92, 1.08)
+	return {"female": girl, "skin": SKINS[_pick(kin.skin)], "hair": HAIRS[_pick(kin.hair)],
+		"face": _pick(kin.girl if girl else kin.boy), "hair_style": _pick(kin.long if girl else kin.cut),
+		"head": Vector3(_rng.randf_range(0.95, 1.06), _rng.randf_range(0.96, 1.04), _rng.randf_range(0.96, 1.03)),
+		"height": height, "width": height * _rng.randf_range(0.91, 1.11),
+		"shirt": shirt, "top": top, "pants": _pick(PANTS), "bottom": bottom, "skirt": bottom == 3,
+		"shoes": shoes, "shoe": _pick(SHOES[shoes]), "glasses": _rng.randf() < 0.14,
+		"bag": _pick([null, null, Color(0.48, 0.06, 0.07), Color(0.08, 0.14, 0.32), Color(0.06, 0.06, 0.07),
+			Color(0.10, 0.40, 0.36), Color(0.62, 0.20, 0.45)])}
+
+
+## A grown-up, invented: greying hair, work clothes.
+func _teacher_look(woman: bool, grey: Color, style: int, shirt: Color, top: int, glasses: bool) -> Dictionary:
+	var height := _rng.randf_range(0.97, 1.0) if woman else _rng.randf_range(1.02, 1.06)
+	var bottom := 3 if woman else 0
+	return {"female": woman, "face": 9 if woman else 8, "skin": SKINS[_pick([0, 1, 2, 3, 4])], "hair": grey,
+		"hair_style": style, "height": height, "width": height * _rng.randf_range(1.06, 1.14),
+		"shirt": shirt, "top": top, "pants": _pick([PANTS[3], PANTS[6], Color(0.30, 0.24, 0.18)]),
+		"bottom": bottom, "skirt": woman, "shoes": 0, "shoe": Color(0.16, 0.12, 0.10), "glasses": glasses, "bag": null}
 
 
 func _spawn(look: Dictionary, at: Vector3) -> Dictionary:
 	var person := Character.make(look, true)
 	var root: Node3D = person.root
 	root.position = at
-	root.scale = Vector3.ONE * _rng.randf_range(0.93, 1.03)
+	var height: float = look.get("height", 1.0)
+	var width: float = look.get("width", 1.0)
+	root.scale = Vector3(width, height, width)
 	for node in root.find_children("*", "MeshInstance3D", true, false):
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	Character.set_range(person, 48.0)
@@ -56,6 +114,9 @@ func _spawn(look: Dictionary, at: Vector3) -> Dictionary:
 	Character.swing(person, 0.0, 0.0)
 	add_child(root)
 	person.kind = "student"
+	person.height = height
+	person.blob = blob
+	person.seated = false
 	_people.append(person)
 	return person
 
@@ -96,18 +157,19 @@ func build() -> void:
 	_walk([v.call(30, -20.2, 3.4), v.call(48, -20.2, 3.4)], 1.0)
 	_walk([v.call(52.5, 16, 3.4), v.call(52.5, -25, 3.4)], 1.2)
 	_stand(v.call(27.2, 13.5), v.call(27.2, 12.0))
-	# A teacher in the teachers' room.
-	var teacher := _stand(v.call(4.8, -28.4), v.call(3.6, -29.8), {"shirt": Color(0.55, 0.30, 0.40), "pants": Color(0.14, 0.13, 0.15),
-		"hair": Color(0.30, 0.22, 0.16), "long_hair": true, "skirt": true, "bag": null, "top": 1, "face": 2, "hair_style": 4})
-	teacher.kind = "teacher"
+	_teachers()
+	_bench_groups()
+	_terrace_groups()
+	_classrooms()
 	# Friends chatting by the planter, at the bikes and at the gate.
 	for spot in [[Vector3(4.6, 0, -13.0), [Vector3(5.5, 0, -12.4), Vector3(4.0, 0, -12.0), Vector3(3.7, 0, -13.6)]],
 			[Vector3(28, 0, 27.2), [Vector3(27.3, 0, 27.6), Vector3(28.8, 0, 27.4)]],
 			[Vector3(-12, 0, 18.0), [Vector3(-11.2, 0, 18.4), Vector3(-12.8, 0, 18.2)]]]:
 		for at in spot[1]:
 			_stand(at, spot[0])
-	var guard := _stand(Vector3(42.9, 0, 24.0), Vector3(38, 0, 28), {"shirt": Color(0.42, 0.52, 0.66), "pants": Color(0.10, 0.11, 0.16),
-		"hair": Color(0.35, 0.34, 0.33), "bag": null, "top": 1, "bottom": 1, "face": 1, "hair_style": 0})
+	var guard := _stand(Vector3(42.9, 0, 24.0), Vector3(38, 0, 28), {
+		"face": 8, "height": 1.03, "width": 1.14, "hair_style": 10, "skin": SKINS[3],"shirt": Color(0.42, 0.52, 0.66), "pants": Color(0.10, 0.11, 0.16),
+		"hair": Color(0.35, 0.34, 0.33), "bag": null, "top": 1, "bottom": 1, })
 	guard.kind = "guard"
 	_players = [_stand(Vector3(-90, 0, -16), Vector3(-82, 0, -9)), _stand(Vector3(-82, 0, -9), Vector3(-90, 0, -16))]
 	# The football ground: runners on the track, a kick-about and a few on the stands.
@@ -158,12 +220,122 @@ func build() -> void:
 	add_child(_ball)
 
 
+## Sit someone on a seat: `spot` is on the floor under it, `top` is the seat's
+## height, `yaw` the way they face. See Character.seated() for the poses.
+func _sit(spot: Vector3, top: float, yaw: float, pose: int, look := {}, reach := 48.0) -> Dictionary:
+	var chosen: Dictionary = look if not look.is_empty() else _look()
+	chosen.bag = null
+	var height: float = chosen.get("height", 1.0)
+	# The hip joint rides just above the seat; the knees bend so the shoes
+	# come down to the floor.
+	var hip := top + 0.09
+	var drop := hip - 0.09 * height
+	var thigh_length := 0.40 * height
+	var shin_length := 0.41 * height
+	var thigh := 1.5
+	var knee := 1.5
+	if drop >= shin_length:
+		thigh = acos(clampf((drop - shin_length) / thigh_length, 0.0, 1.0))
+		knee = thigh
+	else:
+		knee = thigh - acos(clampf((drop - thigh_length * cos(thigh)) / shin_length, -1.0, 1.0))
+	var person := _spawn(chosen, spot + Vector3(0, hip - 0.90 * height, 0))
+	person.root.rotation.y = yaw
+	person.blob.visible = false
+	person.seated = true
+	person.pose = pose
+	person.thigh = thigh
+	person.knee = knee
+	person.floor = spot.y
+	person.phase = _rng.randf() * TAU
+	person.look = _rng.randf_range(-0.35, 0.35)
+	Character.set_range(person, reach, 9.0)
+	Character.seated(person, pose, thigh, knee, person.look, person.phase)
+	_seated.append(person)
+	return person
+
+
+func _in_zone(zone: String, person: Dictionary) -> void:
+	if not _zones.has(zone):
+		_zones[zone] = []
+	_zones[zone].append(person)
+
+
+## Friends on the red benches, one standing to talk to them.
+func _bench_groups() -> void:
+	for seat in [[-12.0, 0, 0.35], [-11.0, 2, -0.55], [-3.45, 0, 0.5], [-2.8, 2, 0.0], [-2.15, 0, -0.5],
+			[5.45, 2, 0.45], [6.35, 0, -0.45]]:
+		_sit(Vector3(seat[0], 0.0, 14.3), 0.49, 0.0, seat[1]).look = seat[2]
+	_stand(Vector3(-2.3, 0, 12.7), Vector3(-2.9, 0, 14.3))
+	_stand(Vector3(-10.6, 0, 12.8), Vector3(-11.5, 0, 14.3))
+
+
+## Round the tables upstairs, and a few leaning by the rail over the yard.
+func _terrace_groups() -> void:
+	var y: float = CampusBuilder.UPPER
+	for table in [[-13.0, -26.0], [-5.0, -20.5], [3.0, -20.5], [11.0, -26.0]]:
+		for side in [-0.45, 0.45]:
+			_sit(Vector3(table[0] + 1.4 + side, y, table[1] + 0.73), 0.48, 0.0, 2 if side > 0.0 and table[0] < 0.0 else 1).look = -side
+	for group in [[Vector3(-9.0, y, -17.0), [Vector3(-9.7, y, -16.8), Vector3(-8.2, y, -16.8), Vector3(-9.0, y, -17.8)]],
+			[Vector3(7.0, y, -17.0), [Vector3(6.3, y, -16.9), Vector3(7.7, y, -16.9)]]]:
+		for at in group[1]:
+			_stand(at, group[0])
+
+
+## A few still at their desks on every floor of building 200.
+func _classrooms() -> void:
+	var taken := [[[0, 0], [1, 0], [1, 1], [2, 2]], [[0, 1], [1, 1], [2, 0], [0, 2], [2, 1]],
+		[[1, 0], [2, 1], [0, 2], [1, 2]], [[0, 0], [2, 0], [1, 1], [0, 1], [2, 2]]]
+	for floor_index in 4:
+		var y: float = floor_index * CampusBuilder.FLOOR_H
+		var zone := "class%d" % floor_index
+		for i in taken[floor_index].size():
+			var desk: Array = taken[floor_index][i]
+			var person := _sit(Vector3(26.1 + desk[0] * 2.2, y, -11.8 + desk[1] * 2.2 + 0.54), 0.475, 0.0,
+				2 if i == 1 else 1, {}, 30.0)
+			person.look = 0.6 if i == 1 else (-0.55 if i == 2 else 0.1)
+			_in_zone(zone, person)
+		var standing := _stand(Vector3(25.2, y, -13.9), Vector3(26.4, y, -11.5))
+		Character.set_range(standing, 30.0)
+		_in_zone(zone, standing)
+
+
+func _teachers() -> void:
+	var greys := [Color(0.62, 0.60, 0.57), Color(0.78, 0.76, 0.73), Color(0.34, 0.30, 0.28), Color(0.46, 0.42, 0.38)]
+	var room: Array = []
+	# Seats at the long table: side of the table, place along it, pose.
+	for seat in [[1.0, 1, 2, _teacher_look(false, greys[0], 10, Color(0.62, 0.70, 0.82), 1, true)],
+			[1.0, 3, 1, _teacher_look(true, greys[2], 8, Color(0.62, 0.22, 0.30), 7, false)],
+			[-1.0, 2, 1, _teacher_look(false, greys[1], 10, Color(0.40, 0.34, 0.24), 1, false)],
+			[-1.0, 0, 2, _teacher_look(true, greys[3], 2, Color(0.82, 0.80, 0.72), 1, true)]]:
+		var side: float = seat[0]
+		var person := _sit(Vector3(1.5 + side * 1.33, 0.0, -26.8 + seat[1] * 1.4), 0.50, side * PI * 0.5,
+			seat[2], seat[3], 30.0)
+		person.look = -0.35 * side
+		room.append(person)
+	var coffee := _stand(Vector3(4.8, 0, -28.4), Vector3(3.6, 0, -29.8),
+		_teacher_look(true, greys[0], 5, Color(0.30, 0.46, 0.42), 7, true))
+	room.append(coffee)
+	for person in room:
+		person.kind = "teacher"
+		_in_zone("teachers", person)
+
+
+static func _zone_shown(zone: String, eye: Vector3) -> bool:
+	if zone == "teachers":
+		return eye.y < 3.4 and eye.x > -6.0 and eye.x < 11.0 and eye.z > -31.5 and eye.z < -12.0
+	var base := int(zone.substr(5)) * CampusBuilder.FLOOR_H
+	return eye.y > base and eye.y < base + 3.7 and eye.x > 15.0 and eye.x < 34.0 and eye.z > -20.0 and eye.z < 2.0
+
+
 ## The closest person within `reach` metres on the same floor, or -1.
 func nearest(from: Vector3, reach: float) -> int:
 	var best := -1
 	var closest := reach * reach
 	for i in _people.size():
-		var at: Vector3 = _people[i].root.position
+		if not _people[i].root.visible:
+			continue
+		var at := position_of(i)
 		if absf(at.y - from.y) > 1.2:
 			continue
 		var d := Vector2(at.x - from.x, at.z - from.z).length_squared()
@@ -173,12 +345,18 @@ func nearest(from: Vector3, reach: float) -> int:
 	return best
 
 
+## Where they are, at the height of the floor under them.
 func position_of(index: int) -> Vector3:
-	return _people[index].root.position
+	var person: Dictionary = _people[index]
+	var at: Vector3 = person.root.position
+	if person.seated:
+		at.y = person.floor
+	return at
 
 
 func head_of(index: int) -> Vector3:
-	return _people[index].root.position + Vector3(0, 1.95, 0)
+	var person: Dictionary = _people[index]
+	return position_of(index) + Vector3(0, (1.62 if person.seated else 1.95) * person.height, 0)
 
 
 func kind_of(index: int) -> String:
@@ -189,8 +367,7 @@ func kind_of(index: int) -> String:
 func address(index: int, toward: Vector3) -> void:
 	if _talking != index:
 		hush()
-		var root: Node3D = _people[index].root
-		_people[index].facing = root.rotation.y
+		_people[index].facing = _people[index].root.rotation.y
 		_talk_time = 0.0
 	_talking = index
 	_talk_at = toward
@@ -200,8 +377,11 @@ func hush() -> void:
 	if _talking < 0:
 		return
 	var person: Dictionary = _people[_talking]
-	person.root.rotation.y = person.facing
-	Character.swing(person, 0.0, 0.0)
+	if person.seated:
+		Character.seated(person, person.pose, person.thigh, person.knee, person.look, person.phase)
+	else:
+		person.root.rotation.y = person.facing
+		Character.swing(person, 0.0, 0.0)
 	_talking = -1
 
 
@@ -220,9 +400,29 @@ func _physics_process(delta: float) -> void:
 		talker = _people[_talking]
 		var root: Node3D = talker.root
 		var to := _talk_at - root.position
-		root.rotation.y = lerp_angle(root.rotation.y, atan2(-to.x, -to.z), 8.0 * delta)
 		_talk_time += delta
-		Character.talk(talker, _talk_time)
+		if talker.seated:  # they stay in their seat and turn their head
+			var turn := clampf(angle_difference(root.rotation.y, atan2(-to.x, -to.z)), -1.25, 1.25)
+			Character.seated(talker, 2, talker.thigh, talker.knee, turn, _talk_time)
+		else:
+			root.rotation.y = lerp_angle(root.rotation.y, atan2(-to.x, -to.z), 8.0 * delta)
+			Character.talk(talker, _talk_time)
+	if eye != null:
+		for zone in _zones:
+			var shown := _zone_shown(zone, eye.global_position)
+			for person in _zones[zone]:
+				person.root.visible = shown
+		# Those sitting close by look round at each other now and then.
+		for person in _seated:
+			if is_same(person, talker) or not person.root.visible \
+					or eye.global_position.distance_squared_to(person.root.position) > 196.0:
+				continue
+			var wave := sin(_time * 0.45 + person.phase)
+			var turn: float = person.look * smoothstep(-0.2, 0.4, wave)
+			if person.pose == 2:
+				Character.seated(person, 2, person.thigh, person.knee, turn, _time + person.phase)
+			else:
+				Character.glance(person, turn, 0.05 * sin(_time * 1.7 + person.phase))
 	for w in _walkers:
 		var root: Node3D = w.person.root
 		if is_same(w.person, talker):

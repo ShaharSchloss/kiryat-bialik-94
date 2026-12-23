@@ -326,6 +326,7 @@ func _run() -> void:
 	main.camera_rig.yaw = 0.75
 	await _frames(40)
 	await _shot("19_teachers")
+	_check("teachers are there in their room", main.students._zones["teachers"][0].root.visible)
 
 	# The full map opens from the radar and closes on the next tap.
 	_touch(3, main.controls._radar_center(), true)
@@ -356,6 +357,22 @@ func _run() -> void:
 	player.global_position = Vector3(12.0, 0.2, -3.0)
 	await _frames(20)
 	_check("walking away ends the talk", main.talk.speaker < 0 and main.talk.text.is_empty())
+
+	# Someone on a bench answers without getting up; the teachers are only
+	# drawn when the camera is by their room.
+	player.global_position = Vector3(5.9, 0.2, 13.0)
+	await _frames(20)
+	var sitter: int = main._listener
+	_check("talk offered next to a bench", sitter >= 0 and main.students._people[sitter].seated)
+	if sitter >= 0:
+		var seat_at: Vector3 = main.students._people[sitter].root.position
+		main.act()
+		await _frames(30)
+		_check("a seated student answers from their seat", main.talk.speaker == sitter
+			and main.students._people[sitter].root.position.is_equal_approx(seat_at))
+		await _shot("39_bench_talk")
+		main.talk.stop()
+	_check("teachers are not drawn from the yard", not main.students._zones["teachers"][0].root.visible)
 
 	# Pinch zoom: two free fingers; the stick with a look finger must not zoom.
 	var rig: Node3D = main.camera_rig
