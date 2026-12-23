@@ -1,0 +1,104 @@
+extends Node3D
+## Greybox test scene: walk, drive, look around. All geometry and textures are
+## generated in code, so the repository holds no third-party assets.
+
+const WorldBuilder := preload("res://scripts/world_builder.gd")
+const Player := preload("res://scripts/player.gd")
+const Car := preload("res://scripts/car.gd")
+const CameraRig := preload("res://scripts/camera_rig.gd")
+const TouchControls := preload("res://scripts/touch_controls.gd")
+
+var player: CharacterBody3D
+var car: CharacterBody3D
+var camera_rig: Node3D
+var controls: Control
+var driving := false
+
+
+func _ready() -> void:
+	var world := WorldBuilder.new()
+	world.name = "World"
+	add_child(world)
+	world.build()
+
+	player = Player.new()
+	player.name = "Player"
+	add_child(player)
+	player.global_position = Vector3(-4.0, 0.1, 6.5)
+
+	car = Car.new()
+	car.name = "Car"
+	add_child(car)
+	car.global_position = Vector3(3.0, 0.1, 2.6)
+	car.rotation.y = PI * 0.5  # nose towards -X (west)
+
+	camera_rig = CameraRig.new()
+	camera_rig.name = "CameraRig"
+	add_child(camera_rig)
+	camera_rig.snap_to(player, 0.0)
+
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	controls = TouchControls.new()
+	controls.name = "Controls"
+	layer.add_child(controls)
+	controls.action_pressed.connect(toggle_car)
+	controls.look_dragged.connect(camera_rig.add_look)
+
+	get_viewport().size_changed.connect(_apply_render_scale)
+	_apply_render_scale()
+
+
+## Phones report very high pixel densities; render 3D at a lower resolution there.
+func _apply_render_scale() -> void:
+	var size := DisplayServer.window_get_size()
+	var short_side := float(mini(size.x, size.y))
+	get_viewport().scaling_3d_scale = clampf(800.0 / maxf(short_side, 1.0), 0.5, 1.0)
+
+
+func can_enter_car() -> bool:
+	return not driving and player.global_position.distance_to(car.global_position) < 3.8
+
+
+func toggle_car() -> void:
+	if driving:
+		var side: Vector3 = car.global_transform.basis.x
+		var spot: Vector3 = car.global_position - side * 2.0
+		if not _is_free(spot):
+			spot = car.global_position + side * 2.0
+		if not _is_free(spot):
+			return
+		driving = false
+		car.active = false
+		player.set_enabled(true)
+		player.global_position = spot + Vector3(0, 0.1, 0)
+		player.rotation.y = car.rotation.y
+	elif can_enter_car():
+		driving = true
+		car.active = true
+		player.set_enabled(false)
+
+
+func _is_free(spot: Vector3) -> bool:
+	var shape := CapsuleShape3D.new()
+	shape.radius = 0.35
+	shape.height = 1.5
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = shape
+	query.transform = Transform3D(Basis(), spot + Vector3(0, 1.05, 0))
+	query.collision_mask = 1
+	query.exclude = [car.get_rid(), player.get_rid()]
+	return get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
+
+
+func _physics_process(delta: float) -> void:
+	var move: Vector2 = controls.move_vector()
+	if driving:
+		car.drive(-move.y, move.x, controls.sprint_held(), delta)
+		player.global_position = car.global_position
+		camera_rig.follow(car, delta, true)
+	else:
+		car.drive(0.0, 0.0, false, delta)
+		player.walk(move, camera_rig.yaw, controls.sprint_held(), delta)
+		camera_rig.follow(player, delta, false)
+	controls.set_state(driving, can_enter_car())
