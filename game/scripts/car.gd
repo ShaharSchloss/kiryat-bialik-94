@@ -8,6 +8,8 @@ const BRAKE := 20.0
 const DRAG := 3.0
 const TURN_RATE := 1.9
 
+const CarMesh := preload("res://scripts/car_mesh.gd")
+
 var active := false
 var _wheels: Array[Node3D] = []
 var _front: Array[Node3D] = []
@@ -33,35 +35,21 @@ func _ready() -> void:
 	skid.position.y = 0.075
 	add_child(skid)
 
-	var paint := _mat(Color(0.62, 0.10, 0.08), 0.35, 0.4)
-	var glass := _mat(Color(0.08, 0.11, 0.15), 0.08, 0.6)
-	var rubber := _mat(Color(0.04, 0.04, 0.04), 0.95, 0.0)
-	var chrome := _mat(Color(0.65, 0.65, 0.68), 0.25, 0.9)
-	_box(Vector3(1.8, 0.5, 4.1), Vector3(0, 0.62, 0), paint)
-	_box(Vector3(1.62, 0.5, 2.0), Vector3(0, 1.10, 0.25), glass)
-	_box(Vector3(1.66, 0.10, 1.7), Vector3(0, 1.40, 0.32), paint)
-	_box(Vector3(1.86, 0.16, 0.18), Vector3(0, 0.48, -2.08), chrome)
-	_box(Vector3(1.86, 0.16, 0.18), Vector3(0, 0.48, 2.08), chrome)
-
-	var lamp := _mat(Color(1.0, 0.95, 0.75), 0.3, 0.0)
-	lamp.emission_enabled = true
-	lamp.emission = Color(1.0, 0.92, 0.7)
-	_tail_mat = _mat(Color(0.5, 0.02, 0.02), 0.3, 0.0)
+	var mats := CarMesh.materials()
+	_tail_mat = mats["car_tail"]
 	_tail_mat.emission_enabled = true
 	_tail_mat.emission = Color(1.0, 0.05, 0.02)
 	_tail_mat.emission_energy_multiplier = 0.4
+	_attach(self, CarMesh.body("car_red"), mats)
+	var wheel := CarMesh.wheel()
 	for side in [-1.0, 1.0]:
-		_box(Vector3(0.34, 0.16, 0.04), Vector3(0.6 * side, 0.68, -2.07), lamp)
-		_box(Vector3(0.34, 0.16, 0.04), Vector3(0.6 * side, 0.68, 2.07), _tail_mat)
-		for z in [-1.35, 1.35]:
+		for z in [-CarMesh.WHEEL_Z, CarMesh.WHEEL_Z]:
 			var pivot := Node3D.new()
-			pivot.position = Vector3(0.86 * side, 0.36, z)
+			pivot.position = Vector3(CarMesh.WHEEL_X * side, CarMesh.WHEEL_R, z)
 			add_child(pivot)
 			var spin := Node3D.new()
 			pivot.add_child(spin)
-			_wheel(spin, rubber, 0.36, 0.26)
-			_wheel(spin, chrome, 0.18, 0.28)
-			_box_on(spin, Vector3(0.29, 0.08, 0.30), Vector3.ZERO, rubber)
+			_attach(spin, wheel, mats)
 			_wheels.append(spin)
 			if z < 0:
 				_front.append(pivot)
@@ -77,39 +65,12 @@ func _ready() -> void:
 	add_child(_headlight)
 
 
-func _mat(color: Color, rough: float, metal: float) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = color
-	m.roughness = rough
-	m.metallic = metal
-	return m
-
-
-func _box(size: Vector3, pos: Vector3, mat: Material) -> void:
-	_box_on(self, size, pos, mat)
-
-
-func _box_on(parent: Node3D, size: Vector3, pos: Vector3, mat: Material) -> void:
-	var mi := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	mi.mesh = mesh
-	mi.material_override = mat
-	mi.position = pos
-	parent.add_child(mi)
-
-
-func _wheel(parent: Node3D, mat: Material, radius: float, width: float) -> void:
-	var mi := MeshInstance3D.new()
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = radius
-	mesh.bottom_radius = radius
-	mesh.height = width
-	mesh.radial_segments = 14
-	mi.mesh = mesh
-	mi.material_override = mat
-	mi.rotation.z = PI * 0.5
-	parent.add_child(mi)
+func _attach(parent: Node3D, parts: Dictionary, mats: Dictionary) -> void:
+	for key in parts:
+		var mi := MeshInstance3D.new()
+		mi.mesh = parts[key]
+		mi.material_override = mats[key]
+		parent.add_child(mi)
 
 
 func forward_speed() -> float:

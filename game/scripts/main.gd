@@ -52,6 +52,10 @@ func _ready() -> void:
 	controls = TouchControls.new()
 	controls.name = "Controls"
 	controls.on_map = on_map
+	if not on_map:
+		controls.blocks = world.map_blocks
+		controls.roads = world.map_roads
+		controls.court = world.map_court
 	layer.add_child(controls)
 	controls.action_pressed.connect(toggle_car)
 	controls.look_dragged.connect(camera_rig.add_look)
@@ -120,4 +124,6 @@ func _physics_process(delta: float) -> void:
 		car.drive(0.0, 0.0, false, delta)
 		player.walk(move, camera_rig.yaw, controls.sprint_held(), delta)
 		camera_rig.follow(player, delta, false)
+	var body: Node3D = car if driving else player
+	controls.set_view(body.global_position, body.rotation.y, camera_rig.yaw)
 	controls.set_state(driving, can_enter_car())

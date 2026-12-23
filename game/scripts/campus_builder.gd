@@ -10,6 +10,9 @@ extends "res://scripts/world_builder.gd"
 ## remembers it. Beyond the campus fence and street everything is a placeholder.
 ## Geometry is merged into one mesh per material to keep draw calls low.
 
+const Geo := preload("res://scripts/geo.gd")
+const CarMesh := preload("res://scripts/car_mesh.gd")
+
 const FLOOR_H := 3.4
 const FENCE_LAYER := 16  # blocks people and cars, not the camera
 const SIDEWALK_Z := 23.5
@@ -19,6 +22,12 @@ var spawn_player := Vector3(-19.5, 0.2, 24.0)
 var spawn_car := Vector3(-15.0, 0.1, 30.2)
 var spawn_yaw := 0.0
 var car_yaw := PI * 0.5
+
+## Footprints [x0, x1, z0, z1] for the on-screen radar.
+var map_blocks := [[17.4, 36.3, -31.0, 19.6], [-46.4, -28.6, -31.0, 7.7], [-46.4, -27.0, 7.7, 18.9],
+	[-28.6, -19.9, -27.5, 7.7], [-19.6, 17.4, -30.5, -16.2]]
+var map_roads := [[-82.0, 62.0, 25.8, 34.2]]
+var map_court := [-78.0, -50.0, -34.0, 8.0]
 
 var _tools := {}
 var _colliders := {}
@@ -47,65 +56,107 @@ func build() -> void:
 
 # ---------------------------------------------------------------- materials
 
+func _image(file: String, tile_m: float, rough := 0.92) -> StandardMaterial3D:
+	var m := _textured(load("res://textures/%s.png" % file), tile_m, rough)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return m
+
+
+func _wall(file: String, tile_m: float) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/wall.gdshader")
+	m.set_shader_parameter("albedo_tex", load("res://textures/%s.png" % file))
+	m.set_shader_parameter("tile", tile_m)
+	return m
+
+
+func _foliage(file: String) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/foliage.gdshader")
+	m.set_shader_parameter("albedo_tex", load("res://textures/%s.png" % file))
+	return m
+
+
+## Flat-mapped texture for quads that carry their own UVs.
+func _decal(file: String, rough: float, metal := 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = load("res://textures/%s.png" % file)
+	m.roughness = rough
+	m.metallic = metal
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return m
+
+
 func _campus_materials() -> void:
-	_mats["cream"] = _textured(Tex.grain(Color(0.87, 0.84, 0.76), 0.035, 0.16, 77), 7.0)
-	_mats["cream_dark"] = _textured(Tex.grain(Color(0.76, 0.72, 0.63), 0.05, 0.2, 78), 5.0)
-	_mats["glass"] = _flat(Color(0.16, 0.24, 0.29), 0.15, 0.5)
-	_mats["frame"] = _flat(Color(0.90, 0.90, 0.86), 0.6)
-	_mats["teal"] = _flat(Color(0.10, 0.43, 0.46), 0.5, 0.3)
-	_mats["fence"] = _flat(Color(0.56, 0.58, 0.60), 0.45, 0.6)
-	_mats["wood"] = _flat(Color(0.36, 0.22, 0.14), 0.9)
-	_mats["awning"] = _flat(Color(0.24, 0.44, 0.72), 0.7)
-	_mats["flower"] = _flat(Color(0.80, 0.16, 0.46), 0.9)
-	_mats["terracotta"] = _flat(Color(0.60, 0.32, 0.20), 0.9)
-	_mats["frond"] = _flat(Color(0.25, 0.44, 0.17), 0.9)
-	_mats["grass"] = _textured(Tex.grain(Color(0.26, 0.40, 0.17), 0.2, 0.5, 13), 4.0)
-	_mats["herring"] = _textured(_herringbone(), 3.2)
-	_mats["sign_dark"] = _flat(Color(0.08, 0.08, 0.10), 0.6)
-	_mats["flag_blue"] = _flat(Color(0.05, 0.20, 0.65), 0.8)
-	_mats["tire"] = _flat(Color(0.05, 0.05, 0.05), 0.95)
-	_mats["paint_white"] = _flat(Color(0.82, 0.82, 0.80), 0.3, 0.4)
-	_mats["paint_blue"] = _flat(Color(0.10, 0.22, 0.52), 0.3, 0.4)
-	_mats["paint_beige"] = _flat(Color(0.66, 0.58, 0.42), 0.3, 0.4)
+	_mats["cream"] = _wall("wall_white", 7.0)
+	_mats["cream_dark"] = _wall("wall_tan", 6.0)
+	_mats["concrete"] = _image("concrete", 2.4)
+	_mats["asphalt"] = _image("asphalt", 6.0, 0.85)
+	_mats["pavers"] = _image("sidewalk", 2.0)
+	_mats["herring"] = _image("herringbone", 3.2)
+	_mats["soil"] = _image("dry_ground", 8.0)
+	_mats["leaves"] = _image("hedge", 1.3)
+	_mats["leaves"].albedo_color = Color(0.62, 0.66, 0.58)
+	_mats["trunk"] = _image("bark", 0.9)
+	_mats["leaf_card"] = _foliage("leaves_card")
+	_mats["frond"] = _foliage("palm_frond")
+	_mats["ribbon"] = _decal("ribbon_window", 0.18, 0.35)
+	_mats["house"] = _decal("house_facade", 0.9)
+	var chain := _decal("chain_link", 0.5, 0.6)
+	chain.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	chain.alpha_scissor_threshold = 0.3
+	chain.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_mats["chain"] = chain
+	var blob := _decal("blob", 1.0)
+	blob.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	blob.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_mats["blob"] = blob
+	_mats["glass"] = _flat(Color(0.16, 0.24, 0.29), 0.1, 0.6)
+	_mats["frame"] = _flat(Color(0.88, 0.87, 0.82), 0.6)
+	_mats["teal"] = _flat(Color(0.09, 0.40, 0.42), 0.45, 0.4)
+	_mats["fence"] = _flat(Color(0.46, 0.48, 0.50), 0.4, 0.7)
+	_mats["wood"] = _image("bark", 0.6)
+	_mats["wood"].albedo_color = Color(1.0, 0.72, 0.55)
+	_mats["awning"] = _flat(Color(0.16, 0.34, 0.62), 0.7)
+	_mats["flower"] = _flat(Color(0.82, 0.12, 0.42), 0.9)
+	_mats["terracotta"] = _flat(Color(0.58, 0.28, 0.16), 0.9)
+	_mats["grass"] = _image("hedge", 2.6)
+	_mats["grass"].albedo_color = Color(0.7, 0.72, 0.6)
+	_mats["sign_dark"] = _flat(Color(0.05, 0.05, 0.07), 0.6)
+	_mats["flag_blue"] = _flat(Color(0.04, 0.16, 0.60), 0.8)
+	_mats["panel"] = _flat(Color(0.08, 0.10, 0.18), 0.12, 0.7)
+	_mats["cable"] = _flat(Color(0.07, 0.07, 0.08), 0.8)
+	_mats.merge(CarMesh.materials())
 
 
-## Courtyard paving: zig-zag bands of mauve, sand and grey bricks.
-static func _herringbone() -> ImageTexture:
-	var img := Image.create(128, 128, false, Image.FORMAT_RGB8)
-	var tones: Array[Color] = [Color(0.54, 0.39, 0.36), Color(0.66, 0.56, 0.41), Color(0.45, 0.43, 0.43)]
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 19
-	for y in 128:
-		for x in 128:
-			var zig := absi(posmod(x, 32) - 16)
-			var v := posmod(y + zig, 128)
-			var c: Color = tones[int(v / 16) % 3]
-			if v % 16 == 0 or posmod(x + int(v / 16) * 8, 16) == 0:
-				c = c.darkened(0.3)
-			img.set_pixel(x, y, c * (1.0 + rng.randf_range(-0.07, 0.07)))
-	img.generate_mipmaps()
-	return ImageTexture.create_from_image(img)
-
-
-## The photos are daytime, so the campus gets a late-morning sun.
+## Warm, hazy light: a low-ish sun, orange haze on the horizon, richer colour.
 func _daylight() -> void:
 	_environment()
 	for child in get_children():
 		if child is WorldEnvironment:
 			var env: Environment = child.environment
-			var sky: ProceduralSkyMaterial = env.sky.sky_material
-			sky.sky_top_color = Color(0.25, 0.47, 0.80)
-			sky.sky_horizon_color = Color(0.74, 0.83, 0.92)
-			sky.ground_horizon_color = Color(0.66, 0.66, 0.62)
-			sky.ground_bottom_color = Color(0.3, 0.28, 0.25)
-			env.ambient_light_color = Color(0.62, 0.66, 0.76)
-			env.ambient_light_energy = 0.42
-			env.fog_light_color = Color(0.74, 0.80, 0.88)
-			env.fog_density = 0.003
+			var sky_mat := ShaderMaterial.new()
+			sky_mat.shader = load("res://shaders/sky.gdshader")
+			sky_mat.set_shader_parameter("clouds", load("res://textures/clouds.png"))
+			env.sky.sky_material = sky_mat
+			env.sky.radiance_size = Sky.RADIANCE_SIZE_64
+			env.ambient_light_color = Color(0.56, 0.56, 0.72)
+			env.ambient_light_energy = 0.46
+			env.tonemap_exposure = 0.9
+			env.fog_light_color = Color(0.88, 0.70, 0.52)
+			env.fog_density = 0.0055
+			env.fog_sky_affect = 0.0
+			env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+			env.adjustment_enabled = true
+			env.adjustment_saturation = 1.18
+			env.adjustment_contrast = 1.08
 		elif child is DirectionalLight3D:
-			child.rotation = Vector3(deg_to_rad(-52.0), deg_to_rad(28.0), 0)
-			child.light_color = Color(1.0, 0.95, 0.86)
-			child.light_energy = 0.72
+			child.rotation = Vector3(deg_to_rad(-36.0), deg_to_rad(38.0), 0)
+			child.light_color = Color(1.0, 0.83, 0.60)
+			child.light_energy = 0.95
+			# One shadow pass instead of two: far fewer draw calls on phones.
+			child.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+			child.directional_shadow_max_distance = 45.0
 
 
 # ---------------------------------------------------------------- batching
@@ -142,6 +193,7 @@ func _b(size: Vector3, pos: Vector3, mat: String, layer := 0, yaw := 0.0) -> voi
 		var box := BoxMesh.new()
 		_unit_box = ArrayMesh.new()
 		_unit_box.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, box.get_mesh_arrays())
+		_unit_box = Geo.plain(_unit_box)
 	var basis := Basis(Vector3.UP, yaw)
 	_add_mesh(_unit_box, Transform3D(basis * Basis.from_scale(size), pos), mat)
 	if layer > 0:
@@ -163,12 +215,29 @@ func _cyl(radius: float, height: float, pos: Vector3, mat: String, layer := 0, t
 	mesh.height = height
 	mesh.radial_segments = sides
 	mesh.rings = 0
-	_add_mesh(mesh, Transform3D(Basis(), pos), mat)
+	_add_mesh(Geo.plain(mesh), Transform3D(Basis(), pos), mat)
 	if layer > 0:
 		var shape := CylinderShape3D.new()
 		shape.radius = radius
 		shape.height = height
 		_solid(shape, Transform3D(Basis(), pos), layer)
+
+
+func _card(mat: String, centre: Vector3, right: Vector3, up: Vector3, normal: Vector3,
+		uv := Rect2(0, 0, 1, 1)) -> void:
+	Geo.card(_tool(mat), centre, right, up, normal, uv)
+
+
+## Soft contact shadow lying just above the ground.
+func _shadow(x: float, z: float, width: float, depth: float, y := 0.04) -> void:
+	_card("blob", Vector3(x, y, z), Vector3(width, 0, 0), Vector3(0, 0, -depth), Vector3.UP)
+
+
+## A box with any orientation, merged into the batch.
+func _add_mesh_box(size: Vector3, basis: Basis, pos: Vector3, mat: String) -> void:
+	if _unit_box == null:
+		_b(Vector3.ONE * 0.001, pos, mat)
+	_add_mesh(_unit_box, Transform3D(basis * Basis.from_scale(size), pos), mat)
 
 
 func _ball(radius: float, pos: Vector3, mat: String) -> void:
@@ -177,7 +246,7 @@ func _ball(radius: float, pos: Vector3, mat: String) -> void:
 	mesh.height = radius * 1.6
 	mesh.radial_segments = 9
 	mesh.rings = 5
-	_add_mesh(mesh, Transform3D(Basis(), pos), mat)
+	_add_mesh(Geo.plain(mesh), Transform3D(Basis(), pos), mat)
 
 
 func _commit() -> void:
@@ -217,24 +286,35 @@ func _street() -> void:
 func _ribbons(axis: String, at: float, out: float, from: float, to: float, floors: Array) -> void:
 	var length := to - from
 	var mid := (from + to) * 0.5
-	var box := func(along: float, len_along: float, y: float, height: float, depth: float, mat: String) -> void:
+	var normal := Vector3(0, 0, out) if axis == "x" else Vector3(out, 0, 0)
+	var right := Vector3.UP.cross(normal) * length
+	var box := func(y: float, height: float, depth: float, extra: float, mat: String) -> void:
 		var off := at + out * depth * 0.5
 		if axis == "x":
-			_b(Vector3(len_along, height, depth), Vector3(along, y, off), mat)
+			_b(Vector3(length + extra, height, depth), Vector3(mid, y, off), mat)
 		else:
-			_b(Vector3(depth, height, len_along), Vector3(off, y, along), mat)
+			_b(Vector3(depth, height, length + extra), Vector3(off, y, mid), mat)
 	for f in floors:
 		var y: float = 1.75 + float(f) * FLOOR_H
-		box.call(mid, length, y, 1.55, 0.06, "glass")
-		box.call(mid, length + 0.3, y + 0.95, 0.16, 0.55, "cream")
-		box.call(mid, length + 0.2, y - 0.85, 0.12, 0.22, "cream_dark")
+		var face := at + out * 0.04
+		var centre := Vector3(mid, y, face) if axis == "x" else Vector3(face, y, mid)
+		# Start each floor at a different pane so the rows don't repeat.
+		_card("ribbon", centre, right, Vector3(0, 1.6, 0), normal, Rect2(float(f) * 0.375, 0, length / 12.0, 1))
+		box.call(y + 0.95, 0.16, 0.55, 0.3, "cream")
+		box.call(y - 0.85, 0.12, 0.22, 0.2, "cream_dark")
 		var along := from
-		var i := 0
 		while along <= to + 0.01:
-			var wide := i % 3 == 0
-			box.call(along, 0.42 if wide else 0.07, y, 1.6, 0.3 if wide else 0.1, "cream" if wide else "frame")
-			along += length / maxf(roundf(length / 1.5), 1.0)
-			i += 1
+			var p := Vector3(along, y, at + out * 0.14) if axis == "x" else Vector3(at + out * 0.14, y, along)
+			_b(Vector3(0.36, 1.62, 0.28) if axis == "x" else Vector3(0.28, 1.62, 0.36), p, "cream")
+			along += length / maxf(roundf(length / 4.5), 1.0)
+
+
+## Air-conditioner unit and its drip stain pipe.
+func _aircon(x: float, y: float, z: float, out: float) -> void:
+	_b(Vector3(0.34, 0.55, 0.85), Vector3(x + out * 0.17, y, z), "frame")
+	for k in 4:
+		_b(Vector3(0.02, 0.04, 0.7), Vector3(x + out * 0.35, y - 0.16 + k * 0.11, z), "fence")
+	_b(Vector3(0.04, y - 0.3, 0.04), Vector3(x + out * 0.05, (y - 0.3) * 0.5, z + 0.3), "fence")
 
 
 func _roof_edge(x0: float, x1: float, z0: float, z1: float, y: float) -> void:
@@ -254,12 +334,17 @@ func _main_wing() -> void:
 	# Gable end on the street: mostly blank, one column of windows.
 	for f in 4:
 		var y := 1.75 + f * FLOOR_H
-		_b(Vector3(2.6, 1.5, 0.08), Vector3(33.0, y, 19.63), "glass")
+		_card("ribbon", Vector3(33.0, y, 19.64), Vector3(2.6, 0, 0), Vector3(0, 1.6, 0), Vector3(0, 0, 1),
+			Rect2(f * 0.25, 0, 0.25, 1))
 		_b(Vector3(3.0, 0.16, 0.5), Vector3(33.0, y + 0.92, 19.8), "cream")
 	_label("בית הספר התיכון המקיף אורט", Vector3(24.8, 3.6, 19.68), 0.0, 0.55, Color(0.18, 0.18, 0.2))
 	# Door and awning from the courtyard.
 	_span(17.28, 17.42, 0, 2.6, 2.0, 5.0, "teal")
 	_span(15.8, 17.4, 3.0, 3.15, 0.5, 6.5, "awning")
+	for unit in [[0, -11.0], [1, -4.0], [1, 9.0], [2, -8.5], [2, 14.0], [3, 2.0], [0, 13.0]]:
+		_aircon(17.4, 0.55 + int(unit[0]) * FLOOR_H + 0.1, unit[1], -1.0)
+	for z in [-15.6, 18.8]:
+		_span(17.22, 17.38, 0, h, z, z + 0.14, "fence")
 
 
 ## The wing across the courtyard, with the low one-storey strip in front of it.
@@ -275,6 +360,8 @@ func _west_wing() -> void:
 	_span(-28.6, -19.9, 0, 3.5, -27.5, 7.7, "cream", 1)
 	_span(-28.8, -19.7, 3.5, 3.75, -27.7, 7.9, "concrete")
 	_ribbons("z", -19.9, 1.0, -15.0, 6.0, [0])
+	for unit in [[1, -20.0], [2, -6.0], [3, 2.0], [1, 4.0]]:
+		_aircon(-28.6, 0.55 + int(unit[0]) * FLOOR_H + 0.1, unit[1], 1.0)
 
 
 ## The raised terrace opposite the street, with the lettering on its wall.
@@ -309,26 +396,63 @@ func _terrace_building() -> void:
 # ---------------------------------------------------------------- courtyard
 
 func _palm(x: float, z: float, height: float) -> void:
-	_cyl(0.28, height, Vector3(x, height * 0.5, z), "trunk", 1, 0.2)
-	_ball(0.45, Vector3(x, height, z), "frond")
-	for i in 9:
-		var yaw := TAU * i / 9.0 + _rng.randf_range(-0.2, 0.2)
-		var basis := Basis(Vector3.UP, yaw)
-		var inner := Vector3(x, height + 0.3, z) + basis * Vector3(0, 0, -0.9)
-		var outer := Vector3(x, height - 0.1, z) + basis * Vector3(0, 0, -2.3)
-		_add_mesh_box(Vector3(0.6, 0.05, 1.7), basis * Basis(Vector3.RIGHT, 0.3), inner, "frond")
-		_add_mesh_box(Vector3(0.4, 0.05, 1.5), basis * Basis(Vector3.RIGHT, -0.55), outer, "frond")
+	_cyl(0.24, height, Vector3(x, height * 0.5, z), "trunk", 1, 0.17)
+	for k in int(height / 0.45):
+		_cyl(0.27 - k * 0.006, 0.09, Vector3(x, 0.3 + k * 0.45, z), "trunk")
+	_cyl(0.19, 0.6, Vector3(x, height + 0.1, z), "trunk", 0, 0.3)
+	var st := _tool("frond")
+	for i in 14:
+		var yaw := TAU * i / 14.0 + _rng.randf_range(-0.2, 0.2)
+		var out := Vector3(sin(yaw), 0, cos(yaw))
+		var side := Vector3(out.z, 0, -out.x)
+		var rise := 0.9 if i % 2 == 0 else 0.35
+		var reach := _rng.randf_range(2.6, 3.4)
+		var prev := Vector3(x, height + 0.3, z)
+		for k in 4:
+			var t := (k + 1) / 4.0
+			var next := Vector3(x, height + 0.3, z) + out * reach * t + Vector3(0, rise * sin(t * PI) - 1.5 * t * t, 0)
+			var w0 := 0.62 if k > 0 else 0.3
+			var w1 := 0.62 if k < 3 else 0.15
+			var n := (next - prev).cross(side).normalized()
+			if n.y < 0:
+				n = -n
+			Geo.quad(st, [prev - side * w0, prev + side * w0, next + side * w1, next - side * w1], [n, n, n, n],
+				[Vector2(0, 1.0 - k / 4.0), Vector2(1, 1.0 - k / 4.0), Vector2(1, 1.0 - t), Vector2(0, 1.0 - t)])
+			prev = next
+	_shadow(x, z, 2.6, 2.6)
 
 
-func _add_mesh_box(size: Vector3, basis: Basis, pos: Vector3, mat: String) -> void:
-	_b(Vector3.ONE * 0.001, pos, mat)  # makes sure the shared box exists
-	_add_mesh(_unit_box, Transform3D(basis * Basis.from_scale(size), pos), mat)
-
-
+## Ficus-like street tree: a trunk, three limbs and a crown of leaf cards.
 func _broad_tree(x: float, z: float, size: float) -> void:
-	_cyl(0.3, 3.4, Vector3(x, 1.7, z), "trunk", 1)
-	for part in [[0.0, 4.9, 0.0, 1.0], [1.6, 4.3, 0.7, 0.7], [-1.5, 4.4, -0.8, 0.75], [0.3, 4.2, -1.6, 0.65]]:
-		_ball(size * part[3], Vector3(x + part[0] * size * 0.5, part[1], z + part[2] * size * 0.5), "leaves")
+	_cyl(0.26, 3.0, Vector3(x, 1.5, z), "trunk", 1, 0.18)
+	var crown := Vector3(x, 4.3, z)
+	for k in 3:
+		var yaw := TAU * k / 3.0 + 0.4
+		var basis := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, 0.65)
+		var limb := CylinderMesh.new()
+		limb.bottom_radius = 0.14
+		limb.top_radius = 0.06
+		limb.height = 1.9
+		limb.radial_segments = 6
+		limb.rings = 0
+		_add_mesh(Geo.plain(limb), Transform3D(basis, Vector3(x, 2.9, z) + basis * Vector3(0, 0.8, 0)), "trunk")
+	var st := _tool("leaf_card")
+	var radius := Vector3(size * 1.05, size * 0.72, size * 1.05)
+	for i in int(14 + size * 9):
+		var dir := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-0.75, 1), _rng.randf_range(-1, 1)).normalized()
+		var at := crown + dir * radius * _rng.randf_range(0.45, 1.0)
+		var normal := (dir + Vector3(0, 0.45, 0)).normalized()
+		var facing := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-0.6, 1), _rng.randf_range(-1, 1)).normalized()
+		var right := facing.cross(Vector3.UP if absf(facing.y) < 0.95 else Vector3.RIGHT).normalized()
+		var up := right.cross(facing)
+		var span := _rng.randf_range(1.3, 2.0)
+		var a := at - right * span * 0.5 + up * span * 0.5
+		var b := at + right * span * 0.5 + up * span * 0.5
+		var c := at + right * span * 0.5 - up * span * 0.5
+		var d := at - right * span * 0.5 - up * span * 0.5
+		Geo.quad(st, [a, b, c, d], [normal, normal, normal, normal],
+			[Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)])
+	_shadow(x, z, size * 2.6, size * 2.6)
 
 
 func _pergola(x: float, z: float) -> void:
@@ -339,6 +463,7 @@ func _pergola(x: float, z: float) -> void:
 		_b(Vector3(3.2, 0.1, 0.2), Vector3(x, 2.68, z - 1.5 + i * 0.375), "wood")
 	for px in [-1.3, 1.3]:
 		_b(Vector3(0.12, 0.14, 3.0), Vector3(x + px, 2.58, z), "teal")
+	_shadow(x, z, 4.0, 4.0)
 
 
 func _courtyard() -> void:
@@ -414,8 +539,12 @@ func _sports_court() -> void:
 		while t <= to + 0.01:
 			_cyl(0.05, 2.2, Vector3(t if along_x else run[0], 1.1, run[2] if along_x else t), "fence")
 			t += 2.0
-		for y in [1.2, 2.2]:
-			_span(run[0] - 0.03, run[1] + 0.03, y - 0.03, y + 0.03, run[2] - 0.03, run[3] + 0.03, "fence")
+		_span(run[0] - 0.03, run[1] + 0.03, 2.17, 2.23, run[2] - 0.03, run[3] + 0.03, "fence")
+		var mid := Vector3((run[0] + run[1]) * 0.5, 1.15, (run[2] + run[3]) * 0.5)
+		var length := to - from
+		var across := Vector3(length, 0, 0) if along_x else Vector3(0, 0, length)
+		_card("chain", mid, across, Vector3(0, 2.0, 0), Vector3(0, 0, 1) if along_x else Vector3(1, 0, 0),
+			Rect2(0, 0, length / 0.6, 2.0 / 0.6))
 		var shape := BoxShape3D.new()
 		shape.size = Vector3(absf(run[1] - run[0]) + 0.2, 2.2, absf(run[3] - run[2]) + 0.2)
 		_solid(shape, Transform3D(Basis(), Vector3((run[0] + run[1]) * 0.5, 1.1, (run[2] + run[3]) * 0.5)), FENCE_LAYER)
@@ -458,38 +587,67 @@ func _street_sign(text: String, x: float, z: float) -> void:
 	_label(text, Vector3(x, 2.95, z - 0.05), PI, 0.32)
 
 
-## Boxy cars of the period, parked along the school side.
+## Saloons of the period, parked along the school side.
 func _parked_cars() -> void:
-	var paints := ["paint_white", "paint_blue", "paint_beige"]
+	var paints := ["car_white", "car_blue", "car_beige", "car_green", "car_white"]
+	var wheel := CarMesh.wheel()
 	var i := 0
 	for x in [-38.0, -31.0, 1.5, 9.5, 16.0, 22.0, 28.0, 38.0, 45.0]:
-		var paint: String = paints[(i * 2) % 3]
-		var z := 26.9
-		_b(Vector3(4.0, 0.55, 1.7), Vector3(x, 0.62, z), paint)
-		_b(Vector3(2.1, 0.55, 1.56), Vector3(x + 0.15, 1.17, z), "glass")
-		_b(Vector3(1.9, 0.08, 1.6), Vector3(x + 0.2, 1.47, z), paint)
-		for wx in [-1.3, 1.3]:
-			for wz in [-0.8, 0.8]:
-				_add_mesh_box(Vector3(0.62, 0.62, 0.24), Basis(), Vector3(x + wx, 0.31, z + wz), "tire")
+		var place := Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(x, 0.0, 26.9))
+		var parts := CarMesh.body(paints[i % paints.size()])
+		for key in parts:
+			_add_mesh(parts[key], place, key)
+		for wx in [-CarMesh.WHEEL_X, CarMesh.WHEEL_X]:
+			for wz in [-CarMesh.WHEEL_Z, CarMesh.WHEEL_Z]:
+				for key in wheel:
+					_add_mesh(wheel[key], place * Transform3D(Basis(), Vector3(wx, CarMesh.WHEEL_R, wz)), key)
+		_shadow(x, 26.9, 5.4, 2.8, 0.035)
 		var shape := BoxShape3D.new()
-		shape.size = Vector3(4.0, 1.4, 1.7)
-		_solid(shape, Transform3D(Basis(), Vector3(x, 0.8, z)), 1)
+		shape.size = Vector3(4.2, 1.4, 1.8)
+		_solid(shape, Transform3D(Basis(), Vector3(x, 0.8, 26.9)), 1)
 		i += 1
 
 
-## Placeholders, only to close the view across the street.
+## Wooden poles and sagging wires along the far pavement.
+func _power_lines() -> void:
+	var xs := [-74.0, -52.0, -30.0, -8.0, 14.0, 36.0, 58.0]
+	for i in xs.size():
+		var x: float = xs[i]
+		_cyl(0.14, 8.0, Vector3(x, 4.0, 36.6), "wood", FENCE_LAYER, 0.1)
+		_b(Vector3(0.1, 0.1, 1.5), Vector3(x, 7.7, 36.6), "wood")
+		if i + 1 < xs.size():
+			var span: float = xs[i + 1] - x
+			for dz in [-0.65, 0.0, 0.65]:
+				for k in 6:
+					var t0 := k / 6.0
+					var t1 := (k + 1) / 6.0
+					var a := Vector3(x + span * t0, 7.75 - sin(t0 * PI) * 0.45, 36.6 + dz)
+					var c := Vector3(x + span * t1, 7.75 - sin(t1 * PI) * 0.45, 36.6 + dz)
+					var run := c - a
+					_add_mesh_box(Vector3(run.length(), 0.025, 0.025), Basis(Vector3.BACK, atan2(run.y, run.x)),
+						(a + c) * 0.5, "cable")
+
+
+## Placeholders across the street: low blocks with shutters and solar heaters.
 func _surroundings() -> void:
 	_span(-82, 62, 0, 1.3, 37.2, 38.0, "leaves", 1)
-	var x := -52.0
-	for n in 6:
+	var x := -73.0
+	for n in 7:
 		var width := 13.0 + (n % 3) * 2.0
 		var h := FLOOR_H * (2 + n % 2)
 		_span(x - width * 0.5, x + width * 0.5, 0, h, 42.0, 50.0, "cream_dark" if n % 2 == 0 else "cream")
-		_ribbons("x", 42.0, -1.0, x - width * 0.5 + 1.5, x + width * 0.5 - 1.5, range(2 + n % 2))
+		_card("house", Vector3(x, h * 0.5, 41.97), Vector3(-width, 0, 0), Vector3(0, h, 0), Vector3(0, 0, -1),
+			Rect2(0, 0, width / 6.0, h / (FLOOR_H * 2.0)))
+		_span(x - width * 0.5 - 0.2, x + width * 0.5 + 0.2, h, h + 0.2, 41.8, 50.2, "concrete")
+		for k in 3:
+			var hx := x - width * 0.3 + k * width * 0.3
+			_add_mesh_box(Vector3(1.5, 0.08, 1.9), Basis(Vector3.RIGHT, -0.62), Vector3(hx, h + 0.85, 43.6), "panel")
+			_cyl(0.34, 1.5, Vector3(hx, h + 1.55, 44.6), "frame")
 		x += 21.0
 	for tx in [-55, -41, -22, -2, 19, 40, 55]:
-		_broad_tree(tx, 39.5, 1.8)
+		_broad_tree(tx, 39.6, 1.8)
 		_broad_tree(tx + 6, -72.0, 2.6)
+	_power_lines()
 
 
 func _bounds_walls() -> void:
