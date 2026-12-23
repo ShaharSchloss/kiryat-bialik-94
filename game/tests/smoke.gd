@@ -519,5 +519,91 @@ func _run() -> void:
 	await _frames(20)
 	_check("button exits car", not main.driving and player.visible)
 
+	await _neighbourhood()
+
 	print("FAILURES: %d" % failures)
 	quit(1 if failures > 0 else 0)
+
+
+const Hood := preload("res://scripts/neighbourhood.gd")
+
+
+## The streets north-east of the school.
+func _neighbourhood() -> void:
+	var space: PhysicsDirectSpaceState3D = main.get_world_3d().direct_space_state
+	var shape := CapsuleShape3D.new()
+	shape.radius = 0.4
+	shape.height = 1.5
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = shape
+	query.collision_mask = 1 | 16
+	# Every street and alley can be walked from end to end. The kerb lane is
+	# left to the parked cars, so sample just left and right of the middle.
+	var blocked: Array = []
+	var lines: Array = []
+	for i in 6:
+		lines.append(Hood.STREETS[i][1])
+	lines.append_array(Hood.PATHS)
+	for line in lines:
+		for k in line.size() - 1:
+			var a: Vector2 = line[k]
+			var b: Vector2 = line[k + 1]
+			var steps := int(a.distance_to(b) / 2.0)
+			for n in steps + 1:
+				var p: Vector2 = a.lerp(b, n / float(maxi(steps, 1)))
+				# Past the invisible wall, the streets are only scenery.
+				if p.y > 434.0 or p.x > 80.0 or p.x < -96.0:
+					continue
+				var side := (b - a).normalized().orthogonal()
+				var free := false
+				for off in [0.7, -0.7]:
+					query.transform = Transform3D(Basis(), Vector3(p.x + side.x * off, 1.0, p.y + side.y * off))
+					free = free or space.intersect_shape(query, 1).is_empty()
+				if not free:
+					blocked.append(p)
+	_check("streets and alleys are clear of walls and houses %s" % [blocked.slice(0, 4)], blocked.is_empty())
+	# No house stands in a road.
+	var trespass := 0
+	for entry in Hood.BUILDINGS:
+		var rect: Rect2 = Hood.rect_of(entry)
+		for i in 6:
+			var street: Array = Hood.STREETS[i]
+			var grown := rect.grow(street[2] * 0.5)
+			for k in street[1].size() - 1:
+				for n in 201:
+					if grown.has_point((street[1][k] as Vector2).lerp(street[1][k + 1], n / 200.0)):
+						trespass += 1
+	_check("no house stands in a road (%d)" % trespass, trespass == 0)
+	var ray := func(a: Vector3, b: Vector3) -> Dictionary:
+		return space.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, 1 | 16))
+	_check("Hermon street opens off Nir Am", ray.call(Vector3(-8.6, 1.0, 30.0), Vector3(-8.6, 1.0, 58.0)).is_empty())
+	_check("a wall closes the far side of Golan", not ray.call(Vector3(30.0, 1.5, 420.0), Vector3(30.0, 1.5, 500.0)).is_empty())
+
+	# Out in the streets: stand, walk, and see the neighbourhood map with its credit.
+	var player: CharacterBody3D = main.player
+	var size := Vector2(1280, 720)
+	player.global_position = Vector3(-8.6, 0.2, 70.0)
+	main.camera_rig.yaw = PI
+	await _frames(30)
+	_check("standing on the ground in Hermon street", absf(player.global_position.y) < 0.2)
+	_check("in the streets the map credit is shown", main.controls.in_hood() and main.controls.OSM_CREDIT.contains("OpenStreetMap"))
+	await _shot("50_hermon")
+	var walked_from := player.global_position.z
+	_touch(0, Vector2(200, size.y - 200), true)
+	_drag(0, Vector2(200, size.y - 320), Vector2(0, -120))
+	await _frames(90)
+	_touch(0, Vector2(200, size.y - 320), false)
+	_check("walking up Hermon moves north-east", player.global_position.z > walked_from + 1.0)
+	player.global_position = Vector3(30.0, 0.2, 115.0)
+	main.camera_rig.yaw = PI * 0.5
+	await _frames(30)
+	await _shot("51_carmel")
+	_touch(3, main.controls._radar_center(), true)
+	_touch(3, main.controls._radar_center(), false)
+	await _frames(10)
+	_check("the radar opens the neighbourhood map", main.controls._map_open and main.controls.hood_places.size() > 5)
+	await _shot("52_hood_map")
+	_touch(3, size * 0.5, true)
+	_touch(3, size * 0.5, false)
+	await _frames(5)
+	_check("tap closes it", not main.controls._map_open)

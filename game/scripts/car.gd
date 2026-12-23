@@ -30,7 +30,9 @@ var _headlight: SpotLight3D
 
 ## Height of the pavement the wheels stand on (the road and the yard are at 0).
 static func pavement(at: Vector3) -> float:
-	var on: bool = at.y < 0.5 and ((at.z > 25.0 and at.z < 29.15) or (at.z > 37.85 and at.z < 40.6))
+	# The far pavement stops where HaHagana, Hermon and HaGalil come out.
+	var mouth: bool = (at.x > -87.5 and at.x < -80.5) or (at.x > -10.7 and at.x < -4.7) or at.x > 73.6
+	var on: bool = at.y < 0.5 and ((at.z > 25.0 and at.z < 29.15) or (at.z > 37.85 and at.z < 40.6 and not mouth))
 	return 0.12 if on else 0.0
 
 

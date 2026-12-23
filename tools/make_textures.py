@@ -346,6 +346,85 @@ def blob():
     save("blob", solid(s, s, [20, 16, 22]), a)
 
 
+# ------------------------------------------------------------ neighbourhood
+# Apartment blocks of our own design, early-1990s Krayot style. Each picture is
+# 6 m wide and two 3 m floors high, on near-white plaster so the game can tint it.
+
+PLASTER = [228, 221, 206]
+
+
+def _plaster(w, h):
+    img = solid(w, h, PLASTER)
+    img = shade(img, fbm(w, h, 160), 0.16)
+    img = shade(img, noise(w, h, 3), 0.14)
+    return Image.fromarray(np.clip(img, 0, 255).astype(np.uint8))
+
+
+def _window(d, x0, y0, w, h, drop):
+    """Window with a sill and a slatted shutter pulled `drop` of the way down."""
+    d.rectangle([x0 - 7, y0 - 16, x0 + w + 7, y0 + h + 7], fill=(160, 148, 128))
+    d.rectangle([x0 - 4, y0 - 14, x0 + w + 4, y0], fill=(196, 188, 170))  # shutter box
+    d.rectangle([x0, y0, x0 + w, y0 + h], fill=(48, 62, 76))
+    d.line([x0 + w // 5, y0 + h - 6, x0 + w * 2 // 5, y0 + 6], fill=(112, 142, 166), width=6)
+    d.line([x0 + w // 2, y0, x0 + w // 2, y0 + h], fill=(200, 200, 194), width=5)
+    low = y0 + int(h * drop)
+    if low > y0:
+        d.rectangle([x0, y0, x0 + w, low], fill=(206, 202, 186))
+        for y in range(y0 + 5, low, 8):
+            d.line([x0, y, x0 + w, y], fill=(146, 140, 122), width=2)
+    d.rectangle([x0 - 9, y0 + h + 7, x0 + w + 9, y0 + h + 17], fill=(238, 232, 214))
+    for x in (x0 - 2, x0 + w):
+        d.line([x, y0 + h + 18, x + 1, y0 + h + 44], fill=(176, 164, 138), width=3)
+
+
+def hood_textures():
+    w = h = 512
+    # Rooms with shutters: two window sizes.
+    im = _plaster(w, h)
+    d = ImageDraw.Draw(im)
+    for f in range(2):
+        y = f * 256
+        d.rectangle([0, y + 244, w, y + 256], fill=(184, 174, 152))
+        _window(d, 34, y + 70, 190, 118, (0.35, 0.8)[f])
+        _window(d, 328, y + 82, 118, 106, (0.6, 0.15)[f])
+    save("hood_front", grain(arr(im), 4))
+    # Side and gable walls: small kitchen and bathroom windows, a drain pipe.
+    im = _plaster(w, h)
+    d = ImageDraw.Draw(im)
+    for f in range(2):
+        y = f * 256
+        d.rectangle([0, y + 248, w, y + 256], fill=(196, 188, 168))
+        _window(d, 110, y + 92, 74, 80, (0.3, 0.55)[f])
+        d.rectangle([362, y + 98, 402, y + 134], fill=(60, 74, 88))
+        for k in range(y + 102, y + 134, 9):
+            d.line([362, k, 402, k], fill=(190, 186, 172), width=3)
+    d.line([476, 0, 476, h], fill=(150, 146, 134), width=9)
+    save("hood_side", grain(arr(im), 4))
+    # Stairwell: pierced concrete blocks, the mark of these buildings. 2.4 m wide.
+    im = _plaster(256, 512)
+    d = ImageDraw.Draw(im)
+    d.rectangle([34, 0, 222, 512], fill=(198, 190, 170))
+    for row in range(16):
+        for col in range(5):
+            x, y = 42 + col * 36, row * 32 + 4
+            d.rectangle([x, y, x + 28, y + 24], fill=(62, 68, 74))
+            d.line([x + 2, y + 22, x + 26, y + 2], fill=(188, 182, 164), width=4)
+    save("hood_stair", grain(arr(im), 4))
+    # Clay roof tiles, 2 m square.
+    s = 256
+    img = solid(s, s, [172, 86, 52])
+    img = shade(img, noise(s, s, 24), 0.35)
+    im = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8))
+    d = ImageDraw.Draw(im)
+    for row in range(8):
+        y = row * 32
+        d.line([0, y + 30, s, y + 30], fill=(96, 46, 30), width=4)
+        for col in range(9):
+            x = col * 32 + (16 if row % 2 else 0)
+            d.line([x, y, x, y + 30], fill=(118, 58, 38), width=3)
+    save("roof_tile", grain(arr(im), 5))
+
+
 if __name__ == "__main__":
     stucco("wall_white", [232, 224, 202])
     stucco("wall_tan", [208, 188, 150], 0.7)
@@ -370,3 +449,4 @@ if __name__ == "__main__":
     tuft()
     total = sum(os.path.getsize(os.path.join(OUT, f)) for f in os.listdir(OUT) if f.endswith(".png"))
     print("%d kB of PNG" % (total // 1024))
+    hood_textures()

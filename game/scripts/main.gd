@@ -84,6 +84,7 @@ func _ready() -> void:
 		controls.ovals = world.map_ovals
 		controls.fences = world.map_fences
 		controls.places = world.map_places
+		controls.hood_places = world.hood_places
 	layer.add_child(controls)
 	controls.action_pressed.connect(act)
 	controls.look_dragged.connect(camera_rig.add_look)

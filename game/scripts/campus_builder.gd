@@ -25,6 +25,7 @@ const UPPER := FLOOR_H  # first floor and terrace level
 ## Football ground, built around (0, 0) with its long side along X and the stands
 ## on +Z, then placed by FIELD: long side along world Z, stands towards the school.
 ## Proportions come from today's aerial photo of the school's track.
+const Hood := preload("res://scripts/neighbourhood.gd")
 const PITCH := Vector2.ZERO
 const FIELD := Transform3D(Basis(Vector3(0, 0, -1), Vector3.UP, Vector3(1, 0, 0)), Vector3(-145.0, 0, -58.0))
 const PITCH_S := 28.5
@@ -41,7 +42,7 @@ var map_blocks := [[17.4, 36.3, -31.0, 19.6], [-46.4, -28.6, -31.0, 7.7], [-46.4
 	[-28.6, -19.9, -27.5, 7.7], [-19.6, 17.4, -30.5, -16.2], [49.0, 63.0, -28.0, 19.6],
 	[36.3, 49.0, -22.0, -18.5], [-68.0, -54.0, -30.0, 12.0],
 	[-110.0, -106.8, -50.0, -18.0], [-110.0, -103.6, -90.0, -54.0]]
-var map_roads := [[-196.0, 72.0, 29.3, 37.7]]
+var map_roads := [[-196.0, 80.0, 29.3, 37.7]]
 var map_fences := [[-196.0, FENCE_Z, -22.6, FENCE_Z], [-16.4, FENCE_Z, 38.0, FENCE_Z], [43.5, FENCE_Z, SIDE_FENCE_X, FENCE_Z],
 	[SIDE_FENCE_X, FENCE_Z, SIDE_FENCE_X, -36.0]]
 ## Named places for the full map: [label, x, z].
@@ -50,6 +51,8 @@ var map_places := [["שער ראשי", -19.5, 24.9], ["שער צפון-מערב�
 	["בניין 200", 27.0, -5.0], ["בניין 100", 56.0, -5.0], ["גשר", 42.6, -24.5], ["חדר מורים והנהלה", 8.0, -19.0], ["ניר עם", -34.0, 33.5],
 	["בניין 400", -61.0, -9.0], ["בית התלמיד", -24.0, -10.0], ["מגרש כדורגל", -145.0, -58.0], ["טריבונה", -103.0, -58.0]]
 var map_court := [-100.0, -72.0, -34.0, 8.0]
+## Street names north-east of the school, for the neighbourhood's own map.
+var hood_places := []
 ## Rounded shapes for the maps: [outline, colour], outermost first.
 var map_ovals := []
 ## Parked cars, motorcycles and scooters: {kind, paint, pos, yaw, ...}.
@@ -63,6 +66,7 @@ var _zone := ""
 var _colliders := {}
 var _unit_box: ArrayMesh
 var _rng := RandomNumberGenerator.new()
+var _hood: RefCounted
 
 
 func build() -> void:
@@ -326,7 +330,14 @@ func _commit() -> void:
 		# "field|" is only split off so it is skipped when looking the other way.
 		if (mat as String).begins_with("field|"):
 			mi.transform = FIELD
-		if "|" in (mat as String) and not (mat as String).begins_with("field|"):
+		if (mat as String).begins_with("hood"):
+			# The streets come in bands, dropped once the haze has taken them.
+			if (mat as String).begins_with("hoodfine"):
+				mi.visibility_range_end = 170.0
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			elif not (mat as String).begins_with("hoodfar"):
+				mi.visibility_range_end = 330.0
+		elif "|" in (mat as String) and not (mat as String).begins_with("field|"):
 			mi.visibility_range_end = 45.0
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
@@ -338,8 +349,8 @@ func _commit() -> void:
 ## Darkening where things stand on the ground, painted once into a top-down map
 ## from the solid shapes. It costs one texture read per pixel at run time.
 func _bake_ground_shade() -> void:
-	var area := Rect2(-200.0, -122.0, 276.0, 172.0)
-	var cell := 0.35
+	var area := Rect2(-200.0, -122.0, 320.0, 610.0)
+	var cell := 0.4
 	var w := int(area.size.x / cell)
 	var h := int(area.size.y / cell)
 	var map := PackedByteArray()
@@ -394,7 +405,7 @@ func _bake_ground_shade() -> void:
 
 
 func _ground() -> void:
-	_span(-210, 90, -1.0, 0.0, -130, 70, "soil", 1)
+	_span(-210, 130, -1.0, 0.0, -130, 505, "soil", 1)
 	# Courtyard, gate path and the passages inside the fences.
 	_span(-28.6, 17.4, 0.0, 0.02, -16.2, FENCE_Z, "herring")
 	_span(-196, -28.6, 0.0, 0.015, 18.9, FENCE_Z, "concrete")
@@ -406,9 +417,13 @@ func _ground() -> void:
 func _street() -> void:
 	_curb_strip(Vector3(268, 0.12, 4.0), Vector3(-62, 0.06, SIDEWALK_Z), "pavers")
 	_curb_strip(Vector3(268, 0.14, 0.3), Vector3(-62, 0.07, 29.15), "curb_red")
-	_span(-196, 72, 0.0, 0.02, 29.3, 37.7, "asphalt")
-	_curb_strip(Vector3(268, 0.14, 0.3), Vector3(-62, 0.07, 37.85), "curb_blue")
-	_curb_strip(Vector3(268, 0.12, 2.6), Vector3(-62, 0.06, 39.3), "pavers")
+	_span(-196, 80, 0.0, 0.02, 29.3, 37.7, "asphalt")
+	# The far pavement, broken where the side streets come out.
+	for run in [[-196.0, -87.5], [-80.5, -10.7], [-4.7, 73.6]]:
+		var length: float = run[1] - run[0]
+		var x: float = (run[0] + run[1]) * 0.5
+		_curb_strip(Vector3(length, 0.14, 0.3), Vector3(x, 0.07, 37.85), "curb_blue")
+		_curb_strip(Vector3(length, 0.12, 2.6), Vector3(x, 0.06, 39.3), "pavers")
 	for i in range(-39, 15):
 		_b(Vector3(2.2, 0.01, 0.13), Vector3(i * 5.0, 0.03, ROAD_Z), "frame")
 
@@ -881,7 +896,7 @@ func _offices() -> void:
 func _label(text: String, pos: Vector3, yaw: float, height_m: float, color := Color.WHITE) -> void:
 	super(text, pos, yaw, height_m, color)
 	var label := get_child(get_child_count() - 1) as Label3D
-	label.visibility_range_end = 16.0 if _zone != "" else maxf(height_m * 110.0, 24.0)
+	label.visibility_range_end = 16.0 if _zone != "" and not _zone.begins_with("hood") else maxf(height_m * 110.0, 24.0)
 
 
 ## A solid guard rail so nobody walks off the terrace.
@@ -1006,7 +1021,7 @@ func _dressing() -> void:
 	_weeds(-103.0, -54.0, 9.0, 18.0, 90)
 	_weeds(-190.0, -176.0, -114.0, 16.0, 260)
 	_weeds(-190.0, -108.0, 3.0, 18.0, 260)
-	_weeds(-196.0, 72.0, 40.0, 40.6, 140, 0.12)
+	_weeds(-196.0, -90.0, 40.0, 40.6, 60, 0.12)
 	_weeds(-60.0, 48.0, -36.2, -31.5, 200)
 
 
@@ -1227,7 +1242,6 @@ func _fence_and_gate() -> void:
 	_b(Vector3(3.4, 0.5, 0.1), Vector3(47.0, 2.3, FENCE_Z + 0.1), "sign_blue")
 	_label("כניסה צפון-מערבית", Vector3(47.0, 2.3, FENCE_Z + 0.17), 0.0, 0.3)
 	_street_sign("ניר עם", -10.0, 28.4)
-	_street_sign("חרמון", -27.0, 38.7)
 
 
 func _street_sign(text: String, x: float, z: float) -> void:
@@ -1290,7 +1304,7 @@ func _parked_cars() -> void:
 
 ## Wooden poles and sagging wires along the far pavement.
 func _power_lines() -> void:
-	var xs := [-74.0, -52.0, -30.0, -8.0, 14.0, 36.0, 58.0]
+	var xs := [-74.0, -52.0, -34.0, -16.0, 14.0, 36.0, 58.0]
 	for i in xs.size():
 		var x: float = xs[i]
 		_cyl(0.14, 8.0, Vector3(x, 4.0, 40.1), "wood", FENCE_LAYER, 0.1)
@@ -1308,11 +1322,11 @@ func _power_lines() -> void:
 						(a + c) * 0.5, "cable")
 
 
-## Placeholders across the street: low blocks with shutters and solar heaters.
+## The streets across Nir Am, and placeholders for what lies further out.
 func _surroundings() -> void:
-	_span(-196, 62, 0, 1.3, 40.7, 41.5, "leaves", 1)
+	_span(-196, -100, 0, 1.3, 40.7, 41.5, "leaves", 1)
 	var x := -178.0
-	for n in 12:
+	for n in 4:
 		var width := 13.0 + (n % 3) * 2.0
 		var h := FLOOR_H * (2 + n % 2)
 		_span(x - width * 0.5, x + width * 0.5, 0, h, 45.5, 53.5, "cream_dark" if n % 2 == 0 else "cream")
@@ -1340,14 +1354,17 @@ func _surroundings() -> void:
 	for tx in [-160, -134, -108, -82]:
 		_broad_tree(tx, 43.1, 1.8)
 	for tx in [-55, -41, -22, -2, 19, 40, 55]:
-		_broad_tree(tx, 43.1, 1.8)
 		_broad_tree(tx + 6, -72.0, 2.6)
 	_power_lines()
+	_hood = Hood.new(self)
+	_hood.build()
 
 
-## Invisible walls: the campus, plus the football ground to the south-east.
+## Invisible walls: the campus, the football ground to the south-east and the
+## streets to the north-east.
 func _bounds_walls() -> void:
-	for wall in [[72.5, 72.5, -36.5, 43.5], [-196.0, 72.5, 43.5, 43.5], [-196.0, -196.0, -118.0, 43.5],
+	_hood.walls()
+	for wall in [[72.5, 72.5, -36.5, 29.3], [72.5, 83.5, 29.3, 29.3], [-196.0, -99.0, 43.5, 43.5], [-196.0, -196.0, -118.0, 43.5],
 			[-196.0, -60.0, -118.0, -118.0], [-60.0, -60.0, -118.0, -36.5], [-60.0, 72.5, -36.5, -36.5]]:
 		var shape := BoxShape3D.new()
 		shape.size = Vector3(wall[1] - wall[0] + 1.0, 8, wall[3] - wall[2] + 1.0)

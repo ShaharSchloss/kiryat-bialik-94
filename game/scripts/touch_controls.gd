@@ -9,6 +9,9 @@ signal look_dragged(relative: Vector2)
 ## Pinch or mouse wheel: above 1 moves the camera away, below 1 closer.
 signal zoomed(factor: float)
 
+## The streets and footprints come from OpenStreetMap, which asks to be named.
+const OSM_CREDIT := "© OpenStreetMap contributors  ·  openstreetmap.org/copyright"
+
 ## Two fingers landing this close together are a pinch, not stick and look.
 const PINCH_GRACE := 250
 
@@ -25,6 +28,7 @@ var roads: Array = []
 var court: Array = []
 var ovals: Array = []
 var fences: Array = []
+var hood_places := []
 var places: Array = []
 
 var _others := PackedVector2Array()
@@ -260,9 +264,8 @@ func _draw() -> void:
 
 	_centered("קריית ביאליק 94  ·  Lookdev  ·  FPS %d" % Engine.get_frames_per_second(),
 		Vector2(size.x * 0.5, 28.0), 18)
-	if on_map:
-		_centered("© OpenStreetMap contributors  ·  openstreetmap.org/copyright",
-			Vector2(size.x * 0.5, size.y - 14.0), 18)
+	if (on_map or in_hood()) and not _map_open:
+		_centered(OSM_CREDIT, Vector2(size.x * 0.5, size.y - 14.0), 18)
 	_radar(_radar_center(), RADAR_RADIUS * _ui())
 	_right("%02d:%02d" % [int(_clock / 60.0), int(_clock) % 60], Vector2(size.x - 24.0, 58.0), 46,
 		Color(0.98, 0.86, 0.45))
@@ -316,8 +319,18 @@ func _bubble() -> void:
 ## World shapes, projected by `to_screen`, clipped to `frame`.
 func _shapes(to_screen: Callable, frame: PackedVector2Array) -> void:
 	var rects := []
+	var seen := _bounds(frame)
 	for r in roads:
-		rects.append([r, Color(0.50, 0.50, 0.52)])
+		if r is PackedVector2Array:  # a street at an angle
+			var road := PackedVector2Array()
+			for p in r:
+				road.append(to_screen.call(p))
+			if seen.intersects(_bounds(road)):
+				for piece in Geometry2D.intersect_polygons(road, frame):
+					if piece.size() >= 3 and not Geometry2D.triangulate_polygon(piece).is_empty():
+						draw_colored_polygon(piece, Color(0.50, 0.50, 0.52))
+		else:
+			rects.append([r, Color(0.50, 0.50, 0.52)])
 	for oval in ovals:
 		var outline := PackedVector2Array()
 		for p in oval[0]:
@@ -334,6 +347,9 @@ func _shapes(to_screen: Callable, frame: PackedVector2Array) -> void:
 		var poly := PackedVector2Array()
 		for p in [Vector2(r[0], r[2]), Vector2(r[1], r[2]), Vector2(r[1], r[3]), Vector2(r[0], r[3])]:
 			poly.append(to_screen.call(p))
+		# The radar is redrawn every frame: skip what is nowhere near it.
+		if not seen.intersects(_bounds(poly)):
+			continue
 		for piece in Geometry2D.intersect_polygons(poly, frame):
 			if piece.size() >= 3 and not Geometry2D.triangulate_polygon(piece).is_empty():
 				draw_colored_polygon(piece, entry[1])
@@ -350,6 +366,18 @@ func _shapes(to_screen: Callable, frame: PackedVector2Array) -> void:
 	var car_at: Vector2 = to_screen.call(_car_at)
 	if not _driving and Geometry2D.is_point_in_polygon(car_at, frame):
 		draw_rect(Rect2(car_at - Vector2(6, 6), Vector2(12, 12)), Color(0.95, 0.15, 0.10))
+
+
+static func _bounds(points: PackedVector2Array) -> Rect2:
+	var box := Rect2(points[0], Vector2.ZERO)
+	for p in points:
+		box = box.expand(p)
+	return box
+
+
+## Past the far pavement of Nir Am, out among the houses.
+func in_hood() -> bool:
+	return _player_at.y > 45.0 and _player_at.x > -101.0
 
 
 func _arrow(at: Vector2, facing: Vector2, length: float) -> void:
@@ -386,7 +414,9 @@ func _radar(centre: Vector2, radius: float) -> void:
 ## The whole campus, turned so the front street (north-east) is at the bottom.
 func _full_map() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.72))
-	var world := Rect2(-198.0, -120.0, 272.0, 166.0)
+	# Two sheets: the school, or the streets when you are out in them.
+	var out := in_hood()
+	var world := Rect2(-101.0, 22.0, 190.0, 448.0) if out else Rect2(-198.0, -120.0, 282.0, 166.0)
 	var zoom := minf(size.x * 0.92 / world.size.x, size.y * 0.80 / world.size.y)
 	var origin := size * 0.5 - world.get_center() * zoom
 	var to_screen := func(p: Vector2) -> Vector2: return origin + p * zoom
@@ -396,11 +426,14 @@ func _full_map() -> void:
 	draw_colored_polygon(frame, Color(0.16, 0.20, 0.14))
 	_shapes(to_screen, frame)
 	var font := int(clampf(zoom * 2.4, 15.0, 30.0))
-	for place in places:
+	for place in (hood_places if out else places):
 		_centered(place[0], to_screen.call(Vector2(place[1], place[2])), font, Color(1.0, 0.95, 0.75))
 	_arrow(to_screen.call(_player_at), Vector2(-sin(_player_heading), -cos(_player_heading)), 15.0)
 	var floor_name: String = ["קומת קרקע", "קומה א׳ / מרפסת", "קומה ב׳", "קומה ג׳"][clampi(roundi(_player_height / 3.4), 0, 3)]
-	_centered("מפת הקמפוס  ·  %s  ·  נגיעה לסגירה" % floor_name, Vector2(size.x * 0.5, 62.0), 28)
+	_centered("מפת השכונה  ·  נגיעה לסגירה" if out else "מפת הקמפוס  ·  %s  ·  נגיעה לסגירה" % floor_name,
+		Vector2(size.x * 0.5, 62.0), 28)
+	if out:
+		_centered(OSM_CREDIT, Vector2(size.x * 0.5, size.y - 40.0), 20)
 
 
 func _right(text: String, at: Vector2, font_size: int, color := Color.WHITE) -> void:
