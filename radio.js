@@ -1,18 +1,29 @@
-// Car radio. Plays radio.mp3 (an original loop), or an audio file the player
-// picks from their own device. The file stays in the browser: it is opened with
-// an object URL and is never uploaded or stored.
+// Vehicle radio: four stations of original loops (tools/make_radio_track.py),
+// plus an audio file the player picks from their own device. The file stays in
+// the browser: it is opened with an object URL and is never uploaded or stored.
 (function () {
   'use strict';
-  var DEFAULT_SRC = 'radio.mp3';
-  var DEFAULT_LABEL = '\u266a \u05d1\u05d7\u05e8 \u05e9\u05d9\u05e8 \u05de\u05d4\u05d8\u05dc\u05e4\u05d5\u05df'; // choose a song from the phone
-  var audio = new Audio(DEFAULT_SRC);
+  var STATIONS = [
+    { name: '94.0 \u05e8\u05d5\u05e7', src: 'radio.mp3' },           // rock
+    { name: '101.5 \u05e4\u05d5\u05e4', src: 'radio_pop.mp3' },      // pop
+    { name: '88.2 \u05d3\u05d0\u05e0\u05e1', src: 'radio_dance.mp3' }, // dance
+    { name: '99.9 \u05d9\u05dd \u05ea\u05d9\u05db\u05d5\u05e0\u05d9', src: 'radio_east.mp3' } // Mediterranean
+  ];
+  var PICK = '\u05e9\u05d9\u05e8 \u05de\u05d4\u05d8\u05dc\u05e4\u05d5\u05df'; // a song from the phone
+  var audio = new Audio();
   audio.loop = true;
   audio.preload = 'auto';
   var driving = false;
   var unlocked = false;
   var objectUrl = null;
+  var fileName = '';
+  var station = 0;
+  var vehicle = 0;
+  var tuned = {};   // vehicle number -> station chosen in it
   var box = null;
   var text = null;
+
+  function isFile() { return station === STATIONS.length; }
 
   function sync() {
     if (driving && !document.hidden) {
@@ -21,6 +32,28 @@
     } else {
       audio.pause();
     }
+  }
+
+  function label(value) { if (text) text.textContent = value; }
+
+  // Stations keep "broadcasting": tuning in lands where the clock says.
+  function seek() {
+    if (!isFile() && audio.duration > 0) audio.currentTime = (Date.now() / 1000) % audio.duration;
+  }
+
+  function tune(index) {
+    station = index;
+    var src = isFile() ? objectUrl : STATIONS[station].src;
+    if (audio.getAttribute('src') !== src) audio.src = src;
+    else seek();
+    label('\u25c0 ' + (isFile() ? '\u266a ' + fileName : STATIONS[station].name) + ' \u25b6');
+    sync();
+  }
+
+  function next() {
+    var count = STATIONS.length + (objectUrl ? 1 : 0);
+    tune((station + 1) % count);
+    tuned[vehicle] = station;
   }
 
   // Phones only allow sound that starts from a tap. The game reacts to a tap one
@@ -43,37 +76,42 @@
     window.addEventListener(name, onGesture, true);
   });
   document.addEventListener('visibilitychange', sync);
-
-  function label(value) { if (text) text.textContent = value; }
+  audio.addEventListener('loadedmetadata', seek);
 
   function useFile(file) {
     if (objectUrl) URL.revokeObjectURL(objectUrl);
     objectUrl = URL.createObjectURL(file);
-    audio.src = objectUrl;
-    label('\u266a ' + file.name);
-    sync();
+    fileName = file.name;
+    tune(STATIONS.length);
+    tuned[vehicle] = station;
   }
 
   audio.addEventListener('error', function () {
-    if (!objectUrl) return;
+    if (!isFile() || !objectUrl) return;
     URL.revokeObjectURL(objectUrl);
     objectUrl = null;
-    audio.src = DEFAULT_SRC;
+    tune(0);
     label('\u05d4\u05e7\u05d5\u05d1\u05e5 \u05dc\u05d0 \u05e0\u05ea\u05de\u05da'); // file not supported
-    sync();
   });
 
-  // A real page element, so the file picker opens from the tap itself.
+  // Real page elements, so the file picker opens from the tap itself.
   function build() {
-    box = document.createElement('label');
+    var look = 'border-radius:26px;border:2px solid rgba(255,255,255,.6);background:rgba(20,14,24,.65);' +
+      'color:#fff;font:600 18px system-ui,sans-serif;cursor:pointer;white-space:nowrap;overflow:hidden;' +
+      'text-overflow:ellipsis;user-select:none;-webkit-user-select:none;padding:13px 18px;max-width:46vw';
+    box = document.createElement('div');
     box.id = 'kb-radio';
     box.dir = 'rtl';
     box.style.cssText = 'position:fixed;top:18%;right:10px;z-index:10;display:none;' +
-      'max-width:38vw;padding:13px 18px;border-radius:26px;border:2px solid rgba(255,255,255,.6);' +
-      'background:rgba(20,14,24,.65);color:#fff;font:600 18px system-ui,sans-serif;cursor:pointer;' +
-      'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;user-select:none;-webkit-user-select:none';
-    text = document.createElement('span');
-    text.textContent = DEFAULT_LABEL;
+      'flex-direction:column;gap:8px;align-items:flex-end';
+    text = document.createElement('button');
+    text.type = 'button';
+    text.style.cssText = look;
+    text.addEventListener('click', next);
+    var pick = document.createElement('label');
+    pick.style.cssText = look + ';font-size:15px;padding:8px 14px';
+    var words = document.createElement('span');
+    words.textContent = '\u266a ' + PICK;
     var input = document.createElement('input');
     input.type = 'file';
     input.accept = 'audio/*,.mp3,.m4a,.aac,.wav';
@@ -82,19 +120,29 @@
       if (input.files && input.files[0]) useFile(input.files[0]);
       input.value = '';
     });
+    pick.appendChild(words);
+    pick.appendChild(input);
     box.appendChild(text);
-    box.appendChild(input);
+    box.appendChild(pick);
     document.body.appendChild(box);
-    box.style.display = driving ? 'block' : 'none';
+    tune(station);
+    box.style.display = driving ? 'flex' : 'none';
   }
   if (document.body) build();
   else document.addEventListener('DOMContentLoaded', build);
 
   window.kbRadio = {
-    setDriving: function (value) {
+    setDriving: function (value, number) {
       driving = !!value;
-      if (box) box.style.display = driving ? 'block' : 'none';
-      sync();
+      if (box) box.style.display = driving ? 'flex' : 'none';
+      if (driving) {
+        vehicle = number || 0;
+        var wanted = tuned[vehicle] !== undefined ? tuned[vehicle] : vehicle % STATIONS.length;
+        if (wanted === STATIONS.length && !objectUrl) wanted = 0;
+        tune(wanted);
+      } else {
+        sync();
+      }
     }
   };
 })();
