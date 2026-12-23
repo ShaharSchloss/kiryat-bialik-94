@@ -7,19 +7,28 @@ const Player := preload("res://scripts/player.gd")
 const Car := preload("res://scripts/car.gd")
 const CameraRig := preload("res://scripts/camera_rig.gd")
 const TouchControls := preload("res://scripts/touch_controls.gd")
+const MapBuilder := preload("res://scripts/map_builder.gd")
+
+## Written by tools/osm_to_map.py. Without it the invented greybox is used.
+const MAP_PATH := "res://map/area.json"
 
 var player: CharacterBody3D
 var car: CharacterBody3D
 var camera_rig: Node3D
 var controls: Control
 var driving := false
+var on_map := false
 
 
 func _ready() -> void:
-	var world := WorldBuilder.new()
+	on_map = FileAccess.file_exists(MAP_PATH)
+	var world: Node3D = MapBuilder.new() if on_map else WorldBuilder.new()
 	world.name = "World"
 	add_child(world)
-	world.build()
+	if on_map:
+		world.build_map(JSON.parse_string(FileAccess.get_file_as_string(MAP_PATH)))
+	else:
+		world.build()
 
 	player = Player.new()
 	player.name = "Player"
@@ -32,15 +41,22 @@ func _ready() -> void:
 	car.global_position = Vector3(3.0, 0.1, 2.6)
 	car.rotation.y = PI * 0.5  # nose towards -X (west)
 
+	if on_map:
+		player.global_position = world.spawn_player
+		player.rotation.y = world.spawn_yaw
+		car.global_position = world.spawn_car
+		car.rotation.y = world.spawn_yaw
+
 	camera_rig = CameraRig.new()
 	camera_rig.name = "CameraRig"
 	add_child(camera_rig)
-	camera_rig.snap_to(player, 0.0)
+	camera_rig.snap_to(player, world.spawn_yaw if on_map else 0.0)
 
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	controls = TouchControls.new()
 	controls.name = "Controls"
+	controls.on_map = on_map
 	layer.add_child(controls)
 	controls.action_pressed.connect(toggle_car)
 	controls.look_dragged.connect(camera_rig.add_look)

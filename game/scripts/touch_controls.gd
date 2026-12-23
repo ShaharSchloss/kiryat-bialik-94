@@ -8,6 +8,9 @@ signal look_dragged(relative: Vector2)
 const STICK_RADIUS := 110.0
 const BUTTON_RADIUS := 68.0
 
+## True when the world comes from OpenStreetMap data: show the required credit.
+var on_map := false
+
 var _stick_finger := -1
 var _stick_origin := Vector2.ZERO
 var _stick_value := Vector2.ZERO
@@ -111,8 +114,12 @@ func _draw() -> void:
 	if _driving or _near_car:
 		_button(_car_center(), "צא" if _driving else "היכנס", false)
 
-	_centered("קריית ביאליק 94  ·  בדיקה (Greybox)  ·  FPS %d" % Engine.get_frames_per_second(),
+	var stage := "Blockout" if on_map else "Greybox"
+	_centered("קריית ביאליק 94  ·  בדיקה (%s)  ·  FPS %d" % [stage, Engine.get_frames_per_second()],
 		Vector2(size.x * 0.5, 40.0), 24)
+	if on_map:
+		_centered("© OpenStreetMap contributors  ·  openstreetmap.org/copyright",
+			Vector2(size.x * 0.5, size.y - 14.0), 18)
 	if size.y > size.x:
 		_centered("מומלץ לסובב את הטלפון לרוחב", Vector2(size.x * 0.5, 90.0), 30)
 	elif _help_time > 0.0:

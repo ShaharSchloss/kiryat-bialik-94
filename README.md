@@ -9,6 +9,15 @@
 - רכב אחד: כניסה, נהיגה, בלם יד, יציאה
 - מבנה בית ספר, שיכונים על עמודים, רחוב, שילוט בעברית
 
+## מפה אמיתית מ-OpenStreetMap
+כשקיים `game/map/area.json`, המשחק בונה ממנו את הכבישים והמבנים (Blockout) במקום ה-Greybox המומצא.
+מייצאים אזור מ-openstreetmap.org (כפתור Export) וממירים:
+```bash
+python3 tools/osm_to_map.py map.osm --radius 250
+python3 tools/test_osm_to_map.py   # בדיקה על עיירה מומצאת
+```
+גובה מבנה ללא תג ב-OSM הוא הערכה. נתוני המפה: © OpenStreetMap contributors, ברישיון [ODbL](https://www.openstreetmap.org/copyright).
+
 ## בנייה (Godot 4.7.2, ללא עורך)
 ```bash
 GODOT=/path/to/godot tools/build_web.sh   # output: build/web/
