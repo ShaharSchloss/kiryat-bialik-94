@@ -1,20 +1,10 @@
 extends Node3D
-## Greybox block around a school: road, sidewalks, school yard, apartment blocks,
-## street props. The layout is invented; it is NOT yet based on real map data.
+## Materials and helpers shared by the world builders
+## (campus_builder.gd and map_builder.gd).
 
 const Tex := preload("res://scripts/textures.gd")
 
 var _mats := {}
-
-
-func build() -> void:
-	_materials()
-	_environment()
-	_ground_and_road()
-	_school()
-	_apartments()
-	_props()
-	_bounds()
 
 
 # ---------------------------------------------------------------- materials
@@ -167,21 +157,6 @@ func _environment() -> void:
 	add_child(sun)
 
 
-func _ground_and_road() -> void:
-	_box(Vector3(160, 1, 120), Vector3(0, -0.5, 0), "soil")
-	# Main street runs east-west.
-	_box(Vector3(160, 0.02, 10), Vector3(0, 0.01, 0), "asphalt", 0)
-	for i in range(-19, 20):
-		_box(Vector3(2.2, 0.01, 0.14), Vector3(i * 4.0, 0.025, 0), "line", 0)
-	# Crosswalk in front of the school gate.
-	for i in 8:
-		_box(Vector3(4.0, 0.012, 0.6), Vector3(-6, 0.027, -4.2 + i * 1.2), "line", 0)
-	for side in [-1.0, 1.0]:
-		var curb_mat := "curb_red" if side < 0 else "curb_blue"
-		_curb_strip(Vector3(160, 0.12, 0.3), Vector3(0, 0.06, side * 5.15), curb_mat)
-		_curb_strip(Vector3(160, 0.11, 3.2), Vector3(0, 0.055, side * 6.9), "pavers")
-
-
 ## Low slab with sloped edges, so the character can step on it. Cars ignore it.
 func _curb_strip(size: Vector3, pos: Vector3, mat: String) -> void:
 	_box(size, pos, mat, 0)
@@ -201,123 +176,3 @@ func _curb_strip(size: Vector3, pos: Vector3, mat: String) -> void:
 	shape.shape = hull
 	body.add_child(shape)
 	add_child(body)
-
-
-func _school() -> void:
-	_box(Vector3(56, 0.04, 32), Vector3(0, 0.02, -25), "concrete", 0)
-	# Fence with a gate opening in the middle.
-	for i in range(-28, 29):
-		var x := float(i)
-		if x > -9.0 and x < -3.0:
-			continue
-		_box(Vector3(0.07, 1.6, 0.07), Vector3(x, 0.8, -9.2), "metal", 0)
-	for seg in [[-18.5, 19.0], [12.5, 31.0]]:
-		_box(Vector3(seg[1], 0.08, 0.08), Vector3(seg[0], 1.55, -9.2), "metal", 0)
-		_box(Vector3(seg[1], 1.6, 0.2), Vector3(seg[0], 0.8, -9.2), "metal", 1).visible = false
-	for x in [-9.0, -3.0]:
-		_box(Vector3(0.5, 3.8, 0.5), Vector3(x, 1.9, -9.2), "concrete")
-	_box(Vector3(6.6, 0.9, 0.25), Vector3(-6, 4.2, -9.2), "sign_blue", 0)
-	_label("אורט ביאליק", Vector3(-6, 4.2, -9.05), 0.0, 0.62)
-	# Main wing and side wing.
-	_box(Vector3(34, 9, 10), Vector3(4, 4.5, -32), "school")
-	_box(Vector3(34.6, 0.35, 10.6), Vector3(4, 9.15, -32), "concrete", 0)
-	_box(Vector3(10, 6, 18), Vector3(-20, 3, -28), "school")
-	_box(Vector3(10.6, 0.35, 18.6), Vector3(-20, 6.15, -28), "concrete", 0)
-	# Entrance canopy.
-	_box(Vector3(9, 0.3, 3.5), Vector3(-4, 3.2, -25.4), "concrete", 0)
-	for x in [-8.0, 0.0]:
-		_cylinder(0.14, 3.1, Vector3(x, 1.55, -24.0), "metal", true)
-	_box(Vector3(2.8, 2.6, 0.1), Vector3(-4, 1.3, -26.96), "metal", 0)
-	_label("בית ספר תיכון", Vector3(-4, 3.95, -26.9), 0.0, 0.7, Color(0.15, 0.12, 0.1))
-	# Basketball hoop in the yard.
-	_cylinder(0.1, 3.2, Vector3(22, 1.6, -18), "metal", true)
-	_box(Vector3(0.12, 1.1, 1.8), Vector3(21.7, 3.3, -18), "white", 0)
-
-
-func _apartment(x: float, z: float, width: float, floors: int, mat: String) -> void:
-	var height := floors * 3.0
-	# Raised on pillars, as many Israeli blocks are.
-	for px in [-width * 0.5 + 0.4, 0.0, width * 0.5 - 0.4]:
-		for pz in [-3.6, 3.6]:
-			_cylinder(0.25, 3.0, Vector3(x + px, 1.5, z + pz), "concrete", true)
-	_box(Vector3(3.0, 3.0, 4.0), Vector3(x, 1.5, z + 1.0), "concrete")
-	_box(Vector3(width, height, 9), Vector3(x, 3.0 + height * 0.5, z), mat)
-	# Balconies facing the street.
-	for f in floors:
-		for bx in [-width * 0.25, width * 0.25]:
-			_box(Vector3(3.6, 1.0, 1.0), Vector3(x + bx, 3.5 + f * 3.0, z - 5.0), "concrete", 0)
-	var roof := 3.0 + height
-	_box(Vector3(width + 0.3, 0.4, 9.3), Vector3(x, roof + 0.2, z), "concrete", 0)
-	# Solar water heaters.
-	var count := int(width / 3.5)
-	for i in count:
-		var hx := x - width * 0.5 + 2.0 + i * 3.5
-		var panel := _box(Vector3(1.8, 0.1, 1.5), Vector3(hx, roof + 0.95, z - 0.6), "sign_blue", 0)
-		panel.rotation.x = deg_to_rad(-32.0)
-		_cylinder(0.32, 1.6, Vector3(hx, roof + 1.75, z + 0.5), "white")
-		var tank := get_child(get_child_count() - 1) as MeshInstance3D
-		tank.rotation.z = PI * 0.5
-
-
-func _apartments() -> void:
-	_apartment(-26, 21, 17, 4, "stucco_a")
-	_apartment(-4, 22, 19, 3, "stucco_b")
-	_apartment(20, 21, 17, 4, "stucco_a")
-	_apartment(44, 21, 19, 4, "stucco_b")
-	_apartment(-50, 21, 19, 3, "stucco_b")
-	_apartment(44, -22, 18, 4, "stucco_a")
-	_apartment(-46, -22, 16, 4, "stucco_b")
-
-
-func _tree(x: float, z: float) -> void:
-	_cylinder(0.22, 2.6, Vector3(x, 1.3, z), "trunk", true)
-	for part in [[Vector3(0, 3.3, 0), 1.5], [Vector3(0.9, 2.9, 0.4), 1.0], [Vector3(-0.8, 3.0, -0.5), 1.1]]:
-		var mi := MeshInstance3D.new()
-		var mesh := SphereMesh.new()
-		mesh.radius = part[1]
-		mesh.height = part[1] * 1.6
-		mesh.radial_segments = 10
-		mesh.rings = 6
-		mi.mesh = mesh
-		mi.material_override = _mats["leaves"]
-		mi.position = Vector3(x, 0, z) + part[0]
-		add_child(mi)
-
-
-func _streetlamp(x: float, z: float, toward: float) -> void:
-	_cylinder(0.09, 5.4, Vector3(x, 2.7, z), "metal", true)
-	_box(Vector3(0.12, 0.12, 1.4), Vector3(x, 5.4, z + toward * 0.65), "metal", 0)
-	_box(Vector3(0.36, 0.14, 0.55), Vector3(x, 5.32, z + toward * 1.25), "glow", 0)
-
-
-func _props() -> void:
-	for x in [-58, -40, -22, 14, 32, 50]:
-		_tree(x, 7.6)
-	for x in [-30, -18, 8, 20]:
-		_tree(x, -11.5)
-	for x in range(-60, 61, 24):
-		_streetlamp(x, -5.9, 1.0)
-		_streetlamp(x + 12, 5.9, -1.0)
-	# Bollards by the gate.
-	for i in 7:
-		_cylinder(0.11, 0.9, Vector3(-9.0 + i, 0.45, -5.7), "metal", i == 0 or i == 6)
-	# Bus stop.
-	_box(Vector3(3.6, 0.12, 1.5), Vector3(9, 2.6, 7.6), "bus_yellow", 0)
-	_box(Vector3(3.6, 2.4, 0.1), Vector3(9, 1.3, 8.35), "metal")
-	_box(Vector3(2.8, 0.1, 0.45), Vector3(9, 0.55, 8.05), "bus_yellow", 0)
-	_box(Vector3(0.1, 2.5, 0.1), Vector3(7.3, 1.3, 6.95), "metal", 0)
-	_box(Vector3(0.1, 2.5, 0.1), Vector3(10.7, 1.3, 6.95), "metal", 0)
-	_label("תחנת אוטובוס", Vector3(9, 2.3, 8.28), PI, 0.3)
-	# Street name sign.
-	_cylinder(0.06, 3.0, Vector3(4, 1.5, -5.8), "metal", true)
-	_box(Vector3(2.4, 0.6, 0.08), Vector3(4, 3.1, -5.8), "sign_blue", 0)
-	_label("רחוב ניר עם", Vector3(4, 3.1, -5.75), 0.0, 0.36)
-	_label("רחוב ניר עם", Vector3(4, 3.1, -5.85), PI, 0.36)
-
-
-## Invisible walls so nobody walks off the edge of the world.
-func _bounds() -> void:
-	for x in [-66.0, 66.0]:
-		_box(Vector3(1, 6, 90), Vector3(x, 3, 0), "metal").visible = false
-	for z in [-42.0, 34.0]:
-		_box(Vector3(134, 6, 1), Vector3(0, 3, z), "metal").visible = false

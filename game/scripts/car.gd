@@ -17,7 +17,7 @@ var _headlight: SpotLight3D
 
 func _ready() -> void:
 	collision_layer = 8
-	collision_mask = 1  # ignores curbs, collides with buildings and props
+	collision_mask = 1 | 16  # ignores curbs, collides with buildings and fences
 
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()

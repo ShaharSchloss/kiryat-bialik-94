@@ -114,8 +114,8 @@ func _draw() -> void:
 	if _driving or _near_car:
 		_button(_car_center(), "צא" if _driving else "היכנס", false)
 
-	var stage := "Blockout" if on_map else "Greybox"
-	_centered("קריית ביאליק 94  ·  בדיקה (%s)  ·  FPS %d" % [stage, Engine.get_frames_per_second()],
+	var stage := "Blockout מהמפה" if on_map else "אורט, Blockout לפי תמונות"
+	_centered("קריית ביאליק 94  ·  %s  ·  FPS %d" % [stage, Engine.get_frames_per_second()],
 		Vector2(size.x * 0.5, 40.0), 24)
 	if on_map:
 		_centered("© OpenStreetMap contributors  ·  openstreetmap.org/copyright",

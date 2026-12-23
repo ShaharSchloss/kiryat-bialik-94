@@ -13,7 +13,7 @@ var _phase := 0.0
 
 func _ready() -> void:
 	collision_layer = 4
-	collision_mask = 1 | 2  # world + curbs
+	collision_mask = 1 | 2 | 16  # world + curbs + fences
 	floor_max_angle = deg_to_rad(55.0)
 	floor_snap_length = 0.25
 
@@ -68,7 +68,7 @@ func set_enabled(on: bool) -> void:
 	visible = on
 	velocity = Vector3.ZERO
 	collision_layer = 4 if on else 0
-	collision_mask = (1 | 2) if on else 0
+	collision_mask = (1 | 2 | 16) if on else 0
 
 
 ## `input` is the joystick vector (y negative = forward), relative to the camera.

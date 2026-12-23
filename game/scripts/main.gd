@@ -1,15 +1,15 @@
 extends Node3D
-## Greybox test scene: walk, drive, look around. All geometry and textures are
+## Blockout test scene: walk, drive, look around. All geometry and textures are
 ## generated in code, so the repository holds no third-party assets.
 
-const WorldBuilder := preload("res://scripts/world_builder.gd")
+const CampusBuilder := preload("res://scripts/campus_builder.gd")
 const Player := preload("res://scripts/player.gd")
 const Car := preload("res://scripts/car.gd")
 const CameraRig := preload("res://scripts/camera_rig.gd")
 const TouchControls := preload("res://scripts/touch_controls.gd")
 const MapBuilder := preload("res://scripts/map_builder.gd")
 
-## Written by tools/osm_to_map.py. Without it the invented greybox is used.
+## Written by tools/osm_to_map.py. Without it the hand-built ORT campus is used.
 const MAP_PATH := "res://map/area.json"
 
 var player: CharacterBody3D
@@ -22,7 +22,7 @@ var on_map := false
 
 func _ready() -> void:
 	on_map = FileAccess.file_exists(MAP_PATH)
-	var world: Node3D = MapBuilder.new() if on_map else WorldBuilder.new()
+	var world: Node3D = MapBuilder.new() if on_map else CampusBuilder.new()
 	world.name = "World"
 	add_child(world)
 	if on_map:
@@ -33,24 +33,19 @@ func _ready() -> void:
 	player = Player.new()
 	player.name = "Player"
 	add_child(player)
-	player.global_position = Vector3(-4.0, 0.1, 6.5)
+	player.global_position = world.spawn_player
+	player.rotation.y = world.spawn_yaw
 
 	car = Car.new()
 	car.name = "Car"
 	add_child(car)
-	car.global_position = Vector3(3.0, 0.1, 2.6)
-	car.rotation.y = PI * 0.5  # nose towards -X (west)
-
-	if on_map:
-		player.global_position = world.spawn_player
-		player.rotation.y = world.spawn_yaw
-		car.global_position = world.spawn_car
-		car.rotation.y = world.spawn_yaw
+	car.global_position = world.spawn_car
+	car.rotation.y = world.spawn_yaw if on_map else world.car_yaw
 
 	camera_rig = CameraRig.new()
 	camera_rig.name = "CameraRig"
 	add_child(camera_rig)
-	camera_rig.snap_to(player, world.spawn_yaw if on_map else 0.0)
+	camera_rig.snap_to(player, world.spawn_yaw)
 
 	var layer := CanvasLayer.new()
 	add_child(layer)
@@ -110,7 +105,7 @@ func _is_free(spot: Vector3) -> bool:
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = shape
 	query.transform = Transform3D(Basis(), spot + Vector3(0, 1.05, 0))
-	query.collision_mask = 1
+	query.collision_mask = 1 | 16
 	query.exclude = [car.get_rid(), player.get_rid()]
 	return get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
 
