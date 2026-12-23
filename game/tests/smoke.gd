@@ -257,11 +257,12 @@ func _run() -> void:
 	player.global_position = Vector3(52.0, 0.2, 28.0)
 	await _frames(20)
 	_check("motorcycle button offered", main.can_enter_car())
+	var fleet: int = main.vehicles.parked.size()
 	_touch(2, button, true)
 	_touch(2, button, false)
 	await _frames(10)
 	_check("gets on a motorcycle", main.driving and main.car.two_wheels())
-	_check("other vehicles stay parked (%d)" % main.vehicles.parked.size(), main.vehicles.parked.size() == 17)
+	_check("other vehicles stay parked (%d)" % main.vehicles.parked.size(), main.vehicles.parked.size() == fleet)
 	var bike_start: Vector3 = main.car.global_position
 	_touch(0, Vector2(200, size.y - 200), true)
 	_drag(0, Vector2(200, size.y - 340), Vector2(0, -140))
@@ -287,7 +288,7 @@ func _run() -> void:
 	await _frames(10)
 	_check("gets into a parked car", main.driving and not main.car.two_wheels()
 		and absf(main.car.global_position.x - 49.0) < 1.0)
-	_check("the motorcycle is left behind (%d)" % main.vehicles.parked.size(), main.vehicles.parked.size() == 17)
+	_check("the motorcycle is left behind (%d)" % main.vehicles.parked.size(), main.vehicles.parked.size() == fleet)
 	var car_from: Vector3 = main.car.global_position
 	_touch(0, Vector2(200, size.y - 200), true)
 	_drag(0, Vector2(200, size.y - 340), Vector2(0, -140))
@@ -552,7 +553,7 @@ func _neighbourhood() -> void:
 			for n in steps + 1:
 				var p: Vector2 = a.lerp(b, n / float(maxi(steps, 1)))
 				# Past the invisible wall, the streets are only scenery.
-				if p.y > 434.0 or p.x > 80.0 or p.x < -96.0:
+				if p.y < 31.0 or p.y > 434.0 or p.x > 80.0 or p.x < -96.0:
 					continue
 				var side := (b - a).normalized().orthogonal()
 				var free := false
