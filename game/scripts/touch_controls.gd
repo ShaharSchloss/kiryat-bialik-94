@@ -4,6 +4,7 @@ extends Control
 ## labelled map when tapped.
 
 signal action_pressed
+signal voice_pressed
 signal look_dragged(relative: Vector2)
 ## Pinch or mouse wheel: above 1 moves the camera away, below 1 closer.
 signal zoomed(factor: float)
@@ -51,6 +52,8 @@ var _driving := false
 var _near_car := false
 var _can_talk := false
 var _talking := false
+## Shown on the voice switch; main.gd keeps it in step with the saved choice.
+var voice_muted := false
 var _speech := ""
 var _speaker_at := Vector2(-1, -1)
 var _has_ball := false
@@ -124,6 +127,12 @@ func set_game(has_ball: bool, strike: String, score: String, flash: String) -> v
 	_flash = flash
 
 
+## The voice switch sits under the clock.
+func _voice_rect() -> Rect2:
+	var box := Vector2(172.0, 46.0) * _ui()
+	return Rect2(Vector2(size.x - box.x - 18.0, 72.0), box)
+
+
 func _sprint_center() -> Vector2:
 	return size - Vector2(130.0, 138.0) * _ui()
 
@@ -141,6 +150,8 @@ func _input(event: InputEvent) -> void:
 				_map_open = false
 			elif not places.is_empty() and pos.distance_to(_radar_center()) <= RADAR_RADIUS * _ui():
 				_map_open = true
+			elif _voice_rect().has_point(pos):
+				voice_pressed.emit()
 			elif (_driving or _near_car or _can_talk or _has_ball) and pos.distance_to(_car_center()) <= BUTTON_RADIUS * _ui() * 1.15:
 				action_pressed.emit()
 			elif pos.distance_to(_sprint_center()) <= BUTTON_RADIUS * _ui() * 1.15:
@@ -255,6 +266,13 @@ func _draw() -> void:
 	_radar(_radar_center(), RADAR_RADIUS * _ui())
 	_right("%02d:%02d" % [int(_clock / 60.0), int(_clock) % 60], Vector2(size.x - 24.0, 58.0), 46,
 		Color(0.98, 0.86, 0.45))
+	var voice := _voice_rect()
+	var plate := StyleBoxFlat.new()
+	plate.bg_color = Color(0.07, 0.05, 0.06, 0.62)
+	plate.set_corner_radius_all(14)
+	draw_style_box(plate, voice)
+	_centered("קול: כבוי" if voice_muted else "קול: פועל", voice.get_center() + Vector2(0, 9.0 * _ui()),
+		int(26 * _ui()), Color(0.75, 0.73, 0.70) if voice_muted else Color(0.98, 0.93, 0.80))
 	if _area_time > 0.0:
 		_right("ניר עם, קריית ביאליק", Vector2(size.x - 30.0, size.y - 220.0), 34,
 			Color(1.0, 0.95, 0.85, minf(_area_time, 1.0)))
@@ -282,7 +300,7 @@ func _bubble() -> void:
 	var at := _speaker_at if _speaker_at.x >= 0.0 else Vector2(size.x * 0.5, size.y * 0.42)
 	# Kept on screen, clear of the radar and the clock.
 	var left := clampf(at.x - box.x * 0.5, 12.0, size.x - box.x - 12.0)
-	var top := clampf(at.y - box.y - 24.0, 92.0, size.y - box.y - 260.0 * scale)
+	var top := clampf(at.y - box.y - 24.0, 126.0, size.y - box.y - 260.0 * scale)
 	if left < _radar_center().x + RADAR_RADIUS * scale + 8.0:
 		top = maxf(top, _radar_center().y + RADAR_RADIUS * scale + 12.0)
 	var panel := StyleBoxFlat.new()

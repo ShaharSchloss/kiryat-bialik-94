@@ -344,6 +344,8 @@ func _run() -> void:
 	main.camera_rig.yaw = 0.9
 	await _frames(30)
 	_check("talk button offered next to a student", main._listener >= 0)
+	main.talk.muted = false
+	main.controls.voice_muted = false
 	_touch(4, main.controls._car_center(), true)
 	_touch(4, main.controls._car_center(), false)
 	await _frames(20)
@@ -354,6 +356,18 @@ func _run() -> void:
 	_touch(4, main.controls._car_center(), false)
 	await _frames(10)
 	_check("pressing again brings another line", main.talk.text != first and not main.talk.text.is_empty())
+	_check("the line is also handed to the voice", main.talk.spoken == main.talk.text.replace("י״ב", "יוּד בֵּית").replace("י״א", "יוּד אָלֶף"))
+	_touch(4, main.controls._voice_rect().get_center(), true)
+	_touch(4, main.controls._voice_rect().get_center(), false)
+	await _frames(5)
+	_check("the voice switch turns the voice off", main.talk.muted and main.controls.voice_muted)
+	main.act()
+	await _frames(5)
+	_check("switched off, lines are shown and not spoken", not main.talk.text.is_empty() and main.talk.spoken.is_empty())
+	_touch(4, main.controls._voice_rect().get_center(), true)
+	_touch(4, main.controls._voice_rect().get_center(), false)
+	await _frames(5)
+	_check("the voice switch turns it on again", not main.talk.muted)
 	player.global_position = Vector3(12.0, 0.2, -3.0)
 	await _frames(20)
 	_check("walking away ends the talk", main.talk.speaker < 0 and main.talk.text.is_empty())

@@ -6,10 +6,17 @@ const LINES_PATH := "res://talk/lines.txt"
 const REACH := 2.1
 const LEAVE := 3.8
 const SECONDS := 6.0
+const SETTINGS := "user://settings.cfg"
+## Written one way, read another.
+const READ_AS := {"י״ב": "יוּד בֵּית", "י״א": "יוּד אָלֶף"}
 
 var students: Node3D
 var text := ""
 var speaker := -1
+## Off by the player's own choice; remembered between visits.
+var muted := false
+## The last sentence handed to the voice, as it was to be read.
+var spoken := ""
 
 var _groups := {}
 var _decks := {}
@@ -21,6 +28,9 @@ var _rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	_rng.randomize()
+	var settings := ConfigFile.new()
+	if settings.load(SETTINGS) == OK:
+		muted = settings.get_value("talk", "muted", false)
 	var group := ""
 	for raw in FileAccess.get_file_as_string(LINES_PATH).split("\n"):
 		var line := raw.strip_edges()
@@ -63,7 +73,41 @@ func say(index: int, listener: Vector3) -> void:
 		if first and not _greeted.has(index):
 			text = _draw_line_from("hello") + " " + text
 			_greeted[index] = true
-	_left = SECONDS
+	# Long enough to be read out to the end.
+	_left = clampf(2.5 + text.length() * 0.09, SECONDS, 11.0)
+	_speak()
+
+
+func toggle_mute() -> void:
+	muted = not muted
+	var settings := ConfigFile.new()
+	settings.set_value("talk", "muted", muted)
+	settings.save(SETTINGS)
+	if muted:
+		_hush_voice()
+
+
+## Aloud, in the device's own Hebrew voice (web/voice.js). Each person keeps a
+## slightly different pitch.
+func _speak() -> void:
+	spoken = ""
+	if muted:
+		return
+	spoken = text
+	for written in READ_AS:
+		spoken = spoken.replace(written, READ_AS[written])
+	var female: bool = students.female_of(speaker)
+	var grown: bool = students.kind_of(speaker) != "student"
+	var pitch := (1.0 if female else 0.72) if grown else (1.28 if female else 0.95)
+	pitch += ((speaker * 37) % 9 - 4) * 0.02
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.kbVoice && window.kbVoice.say(%s, %s, %.2f)"
+			% [JSON.stringify(spoken), "true" if female else "false", pitch])
+
+
+func _hush_voice() -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.kbVoice && window.kbVoice.hush()")
 
 
 func stop() -> void:
@@ -72,6 +116,7 @@ func stop() -> void:
 	speaker = -1
 	text = ""
 	students.hush()
+	_hush_voice()
 
 
 func update(listener: Vector3, delta: float) -> void:

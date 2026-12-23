@@ -116,6 +116,7 @@ func _spawn(look: Dictionary, at: Vector3) -> Dictionary:
 	Character.swing(person, 0.0, 0.0)
 	add_child(root)
 	person.kind = "student"
+	person.female = look.get("female", false)
 	person.height = height
 	person.blob = blob
 	person.seated = false
@@ -364,6 +365,10 @@ func head_of(index: int) -> Vector3:
 
 func kind_of(index: int) -> String:
 	return _people[index].kind
+
+
+func female_of(index: int) -> bool:
+	return _people[index].female
 
 
 ## They stop, turn to `toward` and talk until hush() is called.

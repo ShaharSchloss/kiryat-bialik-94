@@ -8,5 +8,5 @@ rm -rf build/web
 mkdir -p build/web
 "$GODOT" --headless --path game --import
 "$GODOT" --headless --path game --export-release Web "$PWD/build/web/index.html"
-cp web/radio.js web/radio*.mp3 build/web/
+cp web/radio.js web/voice.js web/radio*.mp3 build/web/
 touch build/web/.nojekyll

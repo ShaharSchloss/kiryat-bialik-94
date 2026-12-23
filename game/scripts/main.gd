@@ -88,6 +88,9 @@ func _ready() -> void:
 	controls.action_pressed.connect(act)
 	controls.look_dragged.connect(camera_rig.add_look)
 	controls.zoomed.connect(camera_rig.zoom_by)
+	if talk:
+		controls.voice_muted = talk.muted
+	controls.voice_pressed.connect(toggle_voice)
 
 	get_viewport().size_changed.connect(_apply_render_scale)
 	_apply_render_scale()
@@ -142,6 +145,12 @@ func act() -> void:
 		talk.say(_listener, player.global_position)
 	else:
 		toggle_car()
+
+
+func toggle_voice() -> void:
+	if talk:
+		talk.toggle_mute()
+		controls.voice_muted = talk.muted
 
 
 ## Who the button would talk to: someone nearer than any vehicle in reach.
