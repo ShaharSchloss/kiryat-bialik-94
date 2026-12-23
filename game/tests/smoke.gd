@@ -53,6 +53,23 @@ func _drag(index: int, pos: Vector2, relative: Vector2) -> void:
 	Input.parse_input_event(e)
 
 
+## Steer the joystick-forward player along a list of points.
+func _walk_route(points: Array, limit := 900) -> void:
+	var player: Node3D = main.player
+	var size: Vector2 = main.controls.size
+	_touch(0, Vector2(200, size.y - 200), true)
+	_drag(0, Vector2(200, size.y - 340), Vector2(0, -140))
+	for goal in points:
+		for i in limit:
+			var to: Vector3 = goal - player.global_position
+			if Vector2(to.x, to.z).length() < 0.6:
+				break
+			main.camera_rig.yaw = atan2(-to.x, -to.z)
+			await physics_frame
+	_touch(0, Vector2(200, size.y - 340), false)
+	await _frames(5)
+
+
 func _check(label: String, ok: bool) -> void:
 	print(("PASS " if ok else "FAIL ") + label)
 	if not ok:
@@ -82,17 +99,17 @@ func _run() -> void:
 	await _frames(10)
 
 	# The fence stops the player away from the gate.
-	player.global_position = Vector3(0, 0.2, 23.5)
+	player.global_position = Vector3(0, 0.2, 27.0)
 	main.camera_rig.yaw = 0.0
 	_touch(0, Vector2(200, size.y - 200), true)
 	_drag(0, Vector2(200, size.y - 320), Vector2(0, -120))
 	await _frames(90)
 	_touch(0, Vector2(200, size.y - 320), false)
-	_check("fence blocks the player", player.global_position.z > 21.4)
+	_check("fence blocks the player", player.global_position.z > 24.9)
 
 	for view in [["02_courtyard", Vector3(-9, 0.2, 13), -0.45], ["03_main_wing", Vector3(-12, 0.2, -3), -1.57],
 			["04_terrace", Vector3(-3, 0.2, 9), 0.0], ["05_from_street", Vector3(27, 0.2, 33), 0.35],
-			["08_court", Vector3(-51, 0.2, 5), 0.644]]:
+			["08_court", Vector3(-73, 0.2, 5), 0.644]]:
 		player.global_position = view[1]
 		main.camera_rig.yaw = view[2]
 		await _frames(60)
@@ -103,16 +120,114 @@ func _run() -> void:
 	main.camera_rig.yaw = PI * 0.5
 	_touch(0, Vector2(200, size.y - 200), true)
 	_drag(0, Vector2(200, size.y - 320), Vector2(0, -120))
-	await _frames(600)
+	await _frames(1020)
 	_touch(0, Vector2(200, size.y - 320), false)
-	_check("walks to the sports court (x %.1f)" % player.global_position.x, player.global_position.x < -50.0)
+	_check("walks to the sports court (x %.1f)" % player.global_position.x, player.global_position.x < -72.0)
+
+	# In through the north-west gate, past the guard's booth.
+	player.global_position = Vector3(40.7, 0.2, 28.0)
+	await _walk_route([Vector3(40.7, 0, 21.0)])
+	_check("enters by the north-west gate", player.global_position.z < 23.0)
+	player.global_position = Vector3(48, 0.2, 29.0)
+	main.camera_rig.yaw = 0.75
+	await _frames(40)
+	await _shot("09_motorbikes")
+	player.global_position = Vector3(36, 0.2, 28.4)
+	main.camera_rig.yaw = 1.15
+	await _frames(40)
+	await _shot("10_bicycles")
+
+	# Into building 200, up all three flights, then out onto the terrace.
+	player.global_position = Vector3(11, 0.2, -13.9)
+	await _walk_route([Vector3(19.5, 0, -13.9)])
+	_check("walks into building 200 (x %.1f)" % player.global_position.x, player.global_position.x > 18.5)
+	main.camera_rig.yaw = PI
+	await _frames(40)
+	await _shot("11_corridor")
+	await _walk_route([Vector3(19.5, 0, 0.0), Vector3(22.7, 0, 0.5), Vector3(22.7, 0, -6.0)])
+	await _shot("12_stairs")
+	await _walk_route([Vector3(22.7, 0, -11.5)])
+	_check("climbs to the first floor (y %.2f)" % player.global_position.y, absf(player.global_position.y - 3.4) < 0.2)
+	await _walk_route([Vector3(19.5, 0, -11.5), Vector3(19.5, 0, 13.5), Vector3(22.7, 0, 13.5), Vector3(22.7, 0, 2.5)])
+	_check("climbs to the second floor (y %.2f)" % player.global_position.y, absf(player.global_position.y - 6.8) < 0.2)
+	await _walk_route([Vector3(19.5, 0, 2.5), Vector3(19.5, 0, 0.0), Vector3(22.7, 0, 0.0), Vector3(22.7, 0, -11.5)])
+	_check("climbs to the third floor (y %.2f)" % player.global_position.y, absf(player.global_position.y - 10.2) < 0.2)
+	await _walk_route([Vector3(19.5, 0, -11.5), Vector3(19.5, 0, -13.8), Vector3(25.5, 0, -13.8), Vector3(25.0, 0, -9.5)])
+	_check("enters a classroom (x %.1f)" % player.global_position.x, player.global_position.x > 24.5)
+	main.camera_rig.yaw = 0.25
+	await _frames(40)
+	await _shot("15_classroom")
+	await _walk_route([Vector3(25.5, 0, -13.8), Vector3(19.5, 0, -13.8), Vector3(19.5, 0, 15.7), Vector3(25.8, 0, 15.7)])
+	_check("enters the toilets (x %.1f)" % player.global_position.x, player.global_position.x > 24.5)
+	main.camera_rig.yaw = -1.9
+	await _frames(40)
+	await _shot("16_toilets")
+
+	# First floor to the terrace.
+	player.global_position = Vector3(19.5, 3.5, -12.0)
+	await _walk_route([Vector3(19.5, 0, -21.8), Vector3(12.0, 0, -21.8), Vector3(8.0, 0, -18.0)])
+	_check("walks out to the terrace (x %.1f y %.2f)" % [player.global_position.x, player.global_position.y],
+		player.global_position.x < 12.0 and player.global_position.y > 3.2)
+	main.camera_rig.yaw = 2.2
+	await _frames(40)
+	await _shot("13_terrace_top")
+	# The rail holds: walking at the edge stays upstairs.
+	await _walk_route([Vector3(8.0, 0, -10.0)], 150)
+	_check("terrace rail holds", player.global_position.z < -16.0 and player.global_position.y > 3.2)
+
+	# Over the bridge into building 100, at first-floor level.
+	player.global_position = Vector3(19.5, 3.5, -12.0)
+	await _walk_route([Vector3(19.5, 0, -20.2), Vector3(33.0, 0, -20.2)])
+	await _walk_route([Vector3(40.0, 0, -20.2)])
+	main.camera_rig.yaw = -PI * 0.5
+	await _frames(30)
+	await _shot("20_bridge_inside")
+	await _walk_route([Vector3(52.5, 0, -20.2), Vector3(52.5, 0, -10.0)])
+	_check("crosses the bridge to building 100 (x %.1f y %.2f)" % [player.global_position.x, player.global_position.y],
+		player.global_position.x > 50.0 and absf(player.global_position.y - 3.4) < 0.2)
+	main.camera_rig.yaw = PI
+	await _frames(30)
+	await _shot("21_building100")
+	player.global_position = Vector3(42.5, 0.2, -2.0)
+	main.camera_rig.yaw = 0.0
+	await _frames(40)
+	await _shot("22_bridge_outside")
+
+	# Offices under the terrace.
+	player.global_position = Vector3(12.6, 0.2, -13.0)
+	await _walk_route([Vector3(12.6, 0, -19.8)])
+	_check("enters the office hall (z %.1f)" % player.global_position.z, player.global_position.z < -18.0)
+	main.camera_rig.yaw = 0.15
+	await _frames(40)
+	await _shot("17_office_hall")
+	await _walk_route([Vector3(10.4, 0, -21.0), Vector3(10.4, 0, -24.8), Vector3(11.6, 0, -25.0)])
+	_check("enters the principal's office (z %.1f)" % player.global_position.z, player.global_position.z < -23.5)
+	main.camera_rig.yaw = -0.8
+	await _frames(40)
+	await _shot("18_principal")
+	await _walk_route([Vector3(10.4, 0, -24.8), Vector3(10.4, 0, -19.8), Vector3(5.5, 0, -19.8)])
+	_check("enters the teachers' room (x %.1f)" % player.global_position.x, player.global_position.x < 7.0)
+	main.camera_rig.yaw = 0.75
+	await _frames(40)
+	await _shot("19_teachers")
+
+	# The full map opens from the radar and closes on the next tap.
+	_touch(3, main.controls._radar_center(), true)
+	_touch(3, main.controls._radar_center(), false)
+	await _frames(5)
+	_check("radar opens the full map", main.controls._map_open)
+	await _shot("14_full_map")
+	_touch(3, size * 0.5, true)
+	_touch(3, size * 0.5, false)
+	await _frames(5)
+	_check("tap closes the map", not main.controls._map_open)
 
 	# Overview from above, like the top-down photo.
 	var cam := Camera3D.new()
 	cam.fov = 55.0
 	root.add_child(cam)
-	cam.global_position = Vector3(-15, 120, 25)
-	cam.look_at(Vector3(-15, 0, -8))
+	cam.global_position = Vector3(-16, 150, 40)
+	cam.look_at(Vector3(-16, 0, -6))
 	cam.make_current()
 	await _frames(5)
 	await _shot("06_overview")
@@ -122,8 +237,8 @@ func _run() -> void:
 	player.global_position = car.global_position + Vector3(0, 0, 2.2)
 	await _frames(10)
 	_check("enter button offered next to car", main.can_enter_car())
-	_touch(2, Vector2(size.x - 270, size.y - 100), true)
-	_touch(2, Vector2(size.x - 270, size.y - 100), false)
+	_touch(2, Vector2(size.x - 332, size.y - 112), true)
+	_touch(2, Vector2(size.x - 332, size.y - 112), false)
 	await _frames(5)
 	_check("button enters car", main.driving)
 
@@ -140,8 +255,8 @@ func _run() -> void:
 	_check("car steers", absf(angle_difference(car.rotation.y, PI * 0.5)) > 0.3)
 	_touch(0, Vector2(300, size.y - 300), false)
 	await _frames(150)
-	_touch(2, Vector2(size.x - 270, size.y - 100), true)
-	_touch(2, Vector2(size.x - 270, size.y - 100), false)
+	_touch(2, Vector2(size.x - 332, size.y - 112), true)
+	_touch(2, Vector2(size.x - 332, size.y - 112), false)
 	await _frames(20)
 	_check("button exits car", not main.driving and player.visible)
 

@@ -12,24 +12,38 @@ extends "res://scripts/world_builder.gd"
 
 const Geo := preload("res://scripts/geo.gd")
 const CarMesh := preload("res://scripts/car_mesh.gd")
+const TwoWheelers := preload("res://scripts/two_wheelers.gd")
 
 const FLOOR_H := 3.4
 const FENCE_LAYER := 16  # blocks people and cars, not the camera
-const SIDEWALK_Z := 23.5
-const ROAD_Z := 30.0
+const FENCE_Z := 24.9  # front fence; students pass between it and the buildings
+const SIDE_FENCE_X := 68.0  # north-west fence, along HaGalil street
+const SIDEWALK_Z := 27.0
+const ROAD_Z := 33.5
+const CARS_Z := 30.4
+const UPPER := FLOOR_H  # first floor and terrace level
 
-var spawn_player := Vector3(-19.5, 0.2, 24.0)
-var spawn_car := Vector3(-15.0, 0.1, 30.2)
+var spawn_player := Vector3(-19.5, 0.2, 27.5)
+var spawn_car := Vector3(-15.0, 0.1, 33.7)
 var spawn_yaw := 0.0
 var car_yaw := PI * 0.5
 
 ## Footprints [x0, x1, z0, z1] for the on-screen radar.
 var map_blocks := [[17.4, 36.3, -31.0, 19.6], [-46.4, -28.6, -31.0, 7.7], [-46.4, -27.0, 7.7, 18.9],
-	[-28.6, -19.9, -27.5, 7.7], [-19.6, 17.4, -30.5, -16.2]]
-var map_roads := [[-82.0, 62.0, 25.8, 34.2]]
-var map_court := [-78.0, -50.0, -34.0, 8.0]
+	[-28.6, -19.9, -27.5, 7.7], [-19.6, 17.4, -30.5, -16.2], [49.0, 63.0, -28.0, 19.6],
+	[36.3, 49.0, -22.0, -18.5], [-68.0, -54.0, -30.0, 12.0]]
+var map_roads := [[-104.0, 72.0, 29.3, 37.7]]
+var map_fences := [[-104.0, FENCE_Z, -22.6, FENCE_Z], [-16.4, FENCE_Z, 38.0, FENCE_Z], [43.5, FENCE_Z, SIDE_FENCE_X, FENCE_Z],
+	[SIDE_FENCE_X, FENCE_Z, SIDE_FENCE_X, -36.0]]
+## Named places for the full map: [label, x, z].
+var map_places := [["שער ראשי", -19.5, 24.9], ["שער צפון-מערבי", 40.7, 24.9], ["אופנועים", 52.0, 27.0],
+	["אופניים", 28.0, 27.0], ["מרפסת", -1.0, -23.0], ["חצר", -6.0, 4.0], ["מגרש", -86.0, -13.0],
+	["בניין 200", 27.0, -5.0], ["בניין 100", 56.0, -5.0], ["גשר", 42.6, -24.5], ["חדר מורים והנהלה", 8.0, -19.0], ["ניר עם", -34.0, 33.5]]
+var map_court := [-100.0, -72.0, -34.0, 8.0]
 
 var _tools := {}
+## Non-empty while building an interior: its meshes are only drawn from nearby.
+var _zone := ""
 var _colliders := {}
 var _unit_box: ArrayMesh
 var _rng := RandomNumberGenerator.new()
@@ -44,10 +58,14 @@ func build() -> void:
 	_street()
 	_main_wing()
 	_west_wing()
+	_building_100()
+	_bridge()
+	_fourth_row()
 	_terrace_building()
 	_courtyard()
 	_sports_court()
 	_fence_and_gate()
+	_two_wheelers()
 	_parked_cars()
 	_surroundings()
 	_commit()
@@ -127,6 +145,19 @@ func _campus_materials() -> void:
 	_mats["panel"] = _flat(Color(0.08, 0.10, 0.18), 0.12, 0.7)
 	_mats["cable"] = _flat(Color(0.07, 0.07, 0.08), 0.8)
 	_mats.merge(CarMesh.materials())
+	_mats["terrazzo"] = _image("terrazzo", 1.2, 0.5)
+	_mats["terrazzo"].emission_enabled = true
+	_mats["terrazzo"].emission = Color(0.10, 0.09, 0.08)
+	# Indoors the sun is blocked, so the paint gets a little light of its own.
+	_mats["board"] = _flat(Color(0.08, 0.24, 0.17), 0.8)
+	_mats["board"].emission_enabled = true
+	_mats["board"].emission = Color(0.02, 0.07, 0.05)
+	for entry in [["int_wall", Color(0.80, 0.77, 0.66)], ["int_dado", Color(0.34, 0.50, 0.46)],
+			["int_door", Color(0.42, 0.26, 0.15)]]:
+		var m := _flat(entry[1], 0.9)
+		m.emission_enabled = true
+		m.emission = (entry[1] as Color) * 0.28
+		_mats[entry[0]] = m
 
 
 ## Warm, hazy light: a low-ish sun, orange haze on the horizon, richer colour.
@@ -162,11 +193,12 @@ func _daylight() -> void:
 # ---------------------------------------------------------------- batching
 
 func _tool(mat: String) -> SurfaceTool:
-	if not _tools.has(mat):
+	var key := _zone + mat
+	if not _tools.has(key):
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		_tools[mat] = st
-	return _tools[mat]
+		_tools[key] = st
+	return _tools[key]
 
 
 func _add_mesh(mesh: Mesh, xform: Transform3D, mat: String) -> void:
@@ -253,8 +285,11 @@ func _commit() -> void:
 	for mat in _tools:
 		var mi := MeshInstance3D.new()
 		mi.mesh = _tools[mat].commit()
-		mi.material_override = _mats[mat]
-		mi.name = "Batch_" + mat
+		mi.material_override = _mats[(mat as String).get_slice("|", (mat as String).get_slice_count("|") - 1)]
+		mi.name = "Batch_" + (mat as String).replace("|", "_")
+		if "|" in (mat as String):
+			mi.visibility_range_end = 45.0
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
 	_tools.clear()
 
@@ -262,20 +297,22 @@ func _commit() -> void:
 # ---------------------------------------------------------------- ground
 
 func _ground() -> void:
-	_span(-90, 90, -1.0, 0.0, -90, 70, "soil", 1)
-	# Courtyard, gate path and the strip along the fence.
-	_span(-28.6, 17.4, 0.0, 0.02, -16.2, 21.5, "herring")
-	_span(-82, -28.6, 0.0, 0.015, 18.9, 21.5, "concrete")
-	_span(36.3, 62, 0.0, 0.015, -36, 21.5, "concrete")
+	_span(-112, 90, -1.0, 0.0, -90, 70, "soil", 1)
+	# Courtyard, gate path and the passages inside the fences.
+	_span(-28.6, 17.4, 0.0, 0.02, -16.2, FENCE_Z, "herring")
+	_span(-104, -28.6, 0.0, 0.015, 18.9, FENCE_Z, "concrete")
+	_span(17.4, SIDE_FENCE_X, 0.0, 0.016, 19.6, FENCE_Z, "pavers")
+	_span(36.3, SIDE_FENCE_X, 0.0, 0.016, -36, 19.6, "pavers")
+	_span(SIDE_FENCE_X, 72, 0.0, 0.012, -36, FENCE_Z, "concrete")
 
 
 func _street() -> void:
-	_curb_strip(Vector3(144, 0.12, 4.0), Vector3(-10, 0.06, SIDEWALK_Z), "pavers")
-	_curb_strip(Vector3(144, 0.14, 0.3), Vector3(-10, 0.07, 25.65), "curb_red")
-	_span(-82, 62, 0.0, 0.02, 25.8, 34.2, "asphalt")
-	_curb_strip(Vector3(144, 0.14, 0.3), Vector3(-10, 0.07, 34.35), "curb_blue")
-	_curb_strip(Vector3(144, 0.12, 2.6), Vector3(-10, 0.06, 35.8), "pavers")
-	for i in range(-16, 13):
+	_curb_strip(Vector3(176, 0.12, 4.0), Vector3(-16, 0.06, SIDEWALK_Z), "pavers")
+	_curb_strip(Vector3(176, 0.14, 0.3), Vector3(-16, 0.07, 29.15), "curb_red")
+	_span(-104, 72, 0.0, 0.02, 29.3, 37.7, "asphalt")
+	_curb_strip(Vector3(176, 0.14, 0.3), Vector3(-16, 0.07, 37.85), "curb_blue")
+	_curb_strip(Vector3(176, 0.12, 2.6), Vector3(-16, 0.06, 39.3), "pavers")
+	for i in range(-20, 15):
 		_b(Vector3(2.2, 0.01, 0.13), Vector3(i * 5.0, 0.03, ROAD_Z), "frame")
 
 
@@ -323,14 +360,42 @@ func _roof_edge(x0: float, x1: float, z0: float, z1: float, y: float) -> void:
 		_span(side[0], side[1], y + 0.25, y + 1.0, side[2], side[3], "cream")
 
 
-## The long four-storey wing on the right of the courtyard.
+## Building 200, on the right of the courtyard: four walkable floors with a
+## corridor, stairs, classrooms and toilets; the first floor opens onto the
+## terrace. Room numbers and the inner layout are invented.
 func _main_wing() -> void:
 	var h := 4 * FLOOR_H
-	_span(17.4, 36.3, 0, h, -31.0, 19.6, "cream", 1)
 	_roof_edge(17.4, 36.3, -31.0, 19.6, h)
 	_span(26.0, 35.5, h + 0.25, h + 3.2, -29.5, -18.0, "cream_dark")
-	_ribbons("z", 17.4, -1.0, -15.0, 18.0, [0, 1, 2, 3])
-	_ribbons("z", 36.3, 1.0, -29.0, 18.0, [0, 1, 2, 3])
+	# The solid parts: back of the wing, and the blocks between the open rooms.
+	_span(32.0, 36.3, 0, h, -18.5, 19.6, "cream", 1)
+	_span(24.0, 32.0, 0, h, -18.5, -16.0, "cream", 1)
+	for x in [[24.0, 32.0], [32.0, 36.3]]:
+		_span(x[0], x[1], 0, h, -31.0, -22.0, "cream", 1)
+		_span(x[0], x[1], 0, UPPER, -22.0, -18.5, "cream", 1)
+		_span(x[0], x[1], 2 * FLOOR_H, h, -22.0, -18.5, "cream", 1)
+	_span(24.0, 32.0, 0, h, -4.0, 12.0, "cream", 1)
+	_span(30.0, 32.0, 0, h, 12.0, 19.6, "cream", 1)
+	_span(24.0, 30.0, 0, h, 19.2, 19.6, "cream", 1)
+	_span(17.4, 24.0, 0, h, 19.2, 19.6, "cream", 1)
+	_span(17.4, 24.0, 0, h, -31.0, -30.6, "cream", 1)
+	_span(17.4, 32.0, h - 0.04, h, -31.0, 19.6, "concrete")
+	# Courtyard wall: the entrance by the corner and the terrace door upstairs.
+	_span(17.4, 17.8, 0, UPPER, -30.6, -15.2, "cream", 1)
+	_span(17.4, 17.8, 0, UPPER, -12.6, 19.2, "cream", 1)
+	_span(17.4, 17.8, 2.7, UPPER, -15.2, -12.6, "cream", 1)
+	_span(17.4, 17.8, UPPER, 2 * FLOOR_H, -30.6, -23.0, "cream", 1)
+	_span(17.4, 17.8, UPPER, 2 * FLOOR_H, -20.6, 19.2, "cream", 1)
+	_span(17.4, 17.8, 6.0, 2 * FLOOR_H, -23.0, -20.6, "cream", 1)
+	_span(17.4, 17.8, 2 * FLOOR_H, h, -30.6, 19.2, "cream", 1)
+	_ribbons("z", 17.4, -1.0, -12.2, 18.0, [0])
+	_ribbons("z", 17.4, -1.0, -15.0, 18.0, [1, 2, 3])
+	_ribbons("z", 36.3, 1.0, -29.0, 18.0, [0, 2, 3])
+	_ribbons("z", 36.3, 1.0, -29.0, -22.4, [1])
+	_ribbons("z", 36.3, 1.0, -18.1, 18.0, [1])
+	_zone = "in200|"
+	_interior()
+	_zone = ""
 	# Gable end on the street: mostly blank, one column of windows.
 	for f in 4:
 		var y := 1.75 + f * FLOOR_H
@@ -338,13 +403,245 @@ func _main_wing() -> void:
 			Rect2(f * 0.25, 0, 0.25, 1))
 		_b(Vector3(3.0, 0.16, 0.5), Vector3(33.0, y + 0.92, 19.8), "cream")
 	_label("בית הספר התיכון המקיף אורט", Vector3(24.8, 3.6, 19.68), 0.0, 0.55, Color(0.18, 0.18, 0.2))
-	# Door and awning from the courtyard.
-	_span(17.28, 17.42, 0, 2.6, 2.0, 5.0, "teal")
-	_span(15.8, 17.4, 3.0, 3.15, 0.5, 6.5, "awning")
-	for unit in [[0, -11.0], [1, -4.0], [1, 9.0], [2, -8.5], [2, 14.0], [3, 2.0], [0, 13.0]]:
+	_b(Vector3(5.2, 1.0, 0.12), Vector3(24.8, 7.2, 19.66), "sign_blue")
+	_label("בניין 200", Vector3(24.8, 7.2, 19.74), 0.0, 0.75)
+	# Entrance frame, open door leaves and awning.
+	for z in [-15.2, -12.6]:
+		_span(17.3, 17.9, 0, 2.7, z - 0.07, z + 0.07, "teal")
+		_span(16.3, 17.35, 0, 2.6, z - 0.04, z + 0.04, "teal")
+	_span(17.3, 17.9, 2.66, 2.8, -15.2, -12.6, "teal")
+	_span(15.8, 17.4, 2.95, 3.1, -15.9, -11.4, "awning")
+	_label("בניין 200", Vector3(15.76, 3.02, -13.9), -PI * 0.5, 0.34)
+	for unit in [[0, -8.0], [1, -4.0], [1, 9.0], [2, -8.5], [2, 14.0], [3, 2.0], [0, 13.0]]:
 		_aircon(17.4, 0.55 + int(unit[0]) * FLOOR_H + 0.1, unit[1], -1.0)
-	for z in [-15.6, 18.8]:
+	for z in [-16.0, 18.8]:
 		_span(17.22, 17.38, 0, h, z, z + 0.14, "fence")
+
+
+## Painted wall panel with the darker school dado, facing whichever way the thin
+## side of the box points.
+func _painted(x0: float, x1: float, base: float, z0: float, z1: float, height := 3.25) -> void:
+	_span(x0, x1, base, base + 1.2, z0, z1, "int_dado")
+	_span(x0, x1, base + 1.2, base + height, z0, z1, "int_wall")
+
+
+## A flight of stairs over a smooth ramp, from z_from (bottom) to z_to (top).
+func _flight(base: float, z_from: float, z_to: float) -> void:
+	var run := absf(z_to - z_from)
+	var toward := signf(z_to - z_from)
+	for i in 17:
+		var a := z_from + toward * i * run / 17.0
+		var b := z_from + toward * (i + 1) * run / 17.0
+		_span(21.45, 23.95, base + maxf(i * UPPER / 17.0 - 0.3, 0.0), base + (i + 1) * UPPER / 17.0,
+			minf(a, b), maxf(a, b), "terrazzo")
+	var ramp := BoxShape3D.new()
+	ramp.size = Vector3(2.55, 0.3, sqrt(run * run + UPPER * UPPER))
+	var basis := Basis(Vector3.RIGHT, -toward * atan2(UPPER, run))
+	var middle := Vector3(22.7, base + UPPER * 0.5, (z_from + z_to) * 0.5)
+	_solid(ramp, Transform3D(basis, middle - basis.y * 0.15), 1)
+	# Handrail beside the flight, and a solid guard round the well above.
+	_add_mesh_box(Vector3(0.07, 0.07, ramp.size.z), basis, middle + Vector3(-1.25, 1.0, 0), "teal")
+	for k in 9:
+		var t := k / 8.0
+		_b(Vector3(0.05, 1.05, 0.05), Vector3(21.45, base + t * UPPER + 0.52, z_from + toward * t * run), "teal")
+		_b(Vector3(0.05, 1.05, 0.05), Vector3(21.36, base + UPPER + 0.52, z_from + toward * t * run), "teal")
+	_b(Vector3(0.08, 0.07, run), Vector3(21.36, base + UPPER + 1.05, middle.z), "teal")
+	_b(Vector3(2.6, 0.07, 0.08), Vector3(22.7, base + UPPER + 1.05, z_from - toward * 0.04), "teal")
+	var side := BoxShape3D.new()
+	side.size = Vector3(0.1, 1.1, run)
+	_solid(side, Transform3D(Basis(), Vector3(21.36, base + UPPER + 0.55, middle.z)), FENCE_LAYER)
+	var end := BoxShape3D.new()
+	end.size = Vector3(2.6, 1.1, 0.1)
+	_solid(end, Transform3D(Basis(), Vector3(22.7, base + UPPER + 0.55, z_from - toward * 0.04)), FENCE_LAYER)
+
+
+func _classroom(base: float, number: int) -> void:
+	_painted(31.96, 31.995, base, -16.0, -4.0)
+	_painted(24.3, 32.0, base, -15.998, -15.97)
+	_painted(24.3, 32.0, base, -4.03, -4.002)
+	# Blackboard on the far-end wall, facing the rows.
+	_span(25.3, 30.7, base + 0.9, base + 2.3, -15.97, -15.93, "board")
+	_span(25.3, 30.7, base + 0.82, base + 0.9, -15.97, -15.85, "wood")
+	_label("כיתה %d" % number, Vector3(28.0, base + 2.6, -15.9), 0.0, 0.32, Color(0.12, 0.12, 0.14))
+	_label("שלום כיתה!", Vector3(28.0, base + 1.75, -15.9), 0.0, 0.22, Color(0.9, 0.92, 0.88))
+	_b(Vector3(1.6, 0.06, 0.7), Vector3(29.6, base + 0.76, -14.4), "wood", 0)
+	_b(Vector3(1.5, 0.7, 0.05), Vector3(29.6, base + 0.38, -14.1), "wood", 1)
+	for col in 3:
+		for row in 3:
+			var x := 26.1 + col * 2.2
+			var z := -11.8 + row * 2.2
+			_b(Vector3(1.25, 0.05, 0.6), Vector3(x, base + 0.74, z), "wood")
+			for leg in [-0.55, 0.55]:
+				_b(Vector3(0.05, 0.72, 0.5), Vector3(x + leg, base + 0.37, z), "fence")
+			_b(Vector3(0.45, 0.05, 0.42), Vector3(x, base + 0.45, z + 0.55), "int_door")
+			_b(Vector3(0.45, 0.5, 0.05), Vector3(x, base + 0.72, z + 0.76), "int_door")
+			var desk := BoxShape3D.new()
+			desk.size = Vector3(1.25, 0.8, 0.6)
+			_solid(desk, Transform3D(Basis(), Vector3(x, base + 0.4, z)), 1)
+
+
+func _toilets(base: float, who: String) -> void:
+	_painted(29.96, 29.995, base, 12.0, 19.2)
+	_painted(24.3, 30.0, base, 12.002, 12.03)
+	_painted(24.3, 30.0, base, 19.17, 19.198)
+	for i in 3:
+		var z := 14.0 + i * 1.7
+		_span(28.0, 30.0, base + 0.15, base + 2.1, z - 0.04, z + 0.04, "frame", 1)
+		_cyl(0.24, 0.42, Vector3(29.4, base + 0.21, z + 0.85), "frame")
+		_b(Vector3(0.2, 0.45, 0.5), Vector3(29.82, base + 0.65, z + 0.85), "frame")
+		_b(Vector3(0.05, 1.9, 0.75), Vector3(28.0, base + 1.1, z + 1.25), "teal")
+	_span(28.0, 30.0, base + 0.15, base + 2.1, 19.06, 19.14, "frame")
+	# Washbasins and a mirror.
+	for i in 3:
+		var x := 25.0 + i * 1.0
+		_b(Vector3(0.6, 0.14, 0.45), Vector3(x, base + 0.85, 12.3), "frame")
+		_b(Vector3(0.04, 0.16, 0.04), Vector3(x, base + 1.0, 12.14), "car_chrome")
+	_span(24.6, 27.6, base + 1.25, base + 2.15, 12.03, 12.05, "glass")
+	_label("שירותים %s" % who, Vector3(23.92, base + 2.65, 15.7), -PI * 0.5, 0.24, Color(0.1, 0.2, 0.35))
+
+
+func _interior() -> void:
+	var h := 4 * FLOOR_H
+	for floor_index in 4:
+		var base: float = floor_index * FLOOR_H
+		# Floor slabs, with wells where a staircase arrives.
+		if floor_index == 0:
+			_span(17.8, 32.0, 0.0, 0.03, -30.6, 19.2, "terrazzo")
+		else:
+			var well: Array = [-10.0, -2.0] if floor_index % 2 == 1 else [4.0, 12.0]
+			_span(17.8, 21.4, base - 0.15, base, -30.6, 19.2, "terrazzo", 1)
+			_span(21.4, 24.0, base - 0.15, base, -30.6, well[0], "terrazzo", 1)
+			_span(21.4, 24.0, base - 0.15, base, well[1], 19.2, "terrazzo", 1)
+			_span(24.0, 32.0, base - 0.15, base, -16.0, -4.0, "terrazzo", 1)
+			_span(24.0, 30.0, base - 0.15, base, 12.0, 19.2, "terrazzo", 1)
+		# Corridor wall with the classroom and toilet doorways.
+		var top: float = base + FLOOR_H - 0.15
+		var bridge_floor := floor_index == 1
+		var walls_24: Array = [[-16.0, -14.6], [-13.0, -4.0], [12.0, 15.0], [16.4, 19.2]]
+		for wall in walls_24:
+			_span(24.0, 24.3, base, top, wall[0], wall[1], "cream", 1)
+		for gap in [[-14.6, -13.0], [15.0, 16.4]]:
+			_span(24.0, 24.3, base + 2.45, top, gap[0], gap[1], "cream", 1)
+			_span(23.94, 24.33, base, base + 2.45, gap[0] - 0.06, gap[0], "int_door")
+			_span(23.94, 24.33, base, base + 2.45, gap[1], gap[1] + 0.06, "int_door")
+		var painted_24: Array = [[-30.6, -22.0], [-18.5, -14.6], [-13.0, 15.0], [16.4, 19.2]] if bridge_floor else \
+			[[-30.6, -14.6], [-13.0, 15.0], [16.4, 19.2]]
+		for wall in painted_24:
+			_painted(23.96, 23.995, base, wall[0], wall[1])
+		for wall in ([[-30.6, -15.2], [-12.6, 19.2]] if floor_index == 0 else
+				[[-30.6, -23.0], [-20.6, 19.2]] if floor_index == 1 else [[-30.6, 19.2]]):
+			_painted(17.805, 17.84, base, wall[0], wall[1])
+		for z in [19.18, -30.58]:
+			_painted(17.84, 23.96, base, z - 0.015, z + 0.015)
+		for z in [-6.0, 0.0, 6.0, 15.0]:
+			_card("ribbon", Vector3(17.86, base + 1.85, z), Vector3(0, 0, 3.6), Vector3(0, 1.4, 0),
+				Vector3(1, 0, 0), Rect2(0.125, 0, 0.375, 1))
+		# Closed classroom doors.
+		var number: int = 201 + floor_index * 10
+		var other := 1
+		for z in [-26.0, 2.0, 9.0] if bridge_floor else [-26.0, -18.0, 2.0, 9.0]:
+			_span(23.9, 23.96, base, base + 2.3, z - 0.6, z + 0.6, "int_door")
+			_b(Vector3(0.04, 0.05, 0.05), Vector3(23.87, base + 1.1, z + 0.4), "car_chrome")
+			_label("כיתה %d" % (number + other), Vector3(23.89, base + 2.5, z), -PI * 0.5, 0.2, Color(0.12, 0.12, 0.14))
+			other += 1
+		_label("כיתה %d" % number, Vector3(23.9, base + 2.65, -13.8), -PI * 0.5, 0.22, Color(0.12, 0.12, 0.14))
+		_classroom(base, number)
+		_toilets(base, "בנים" if floor_index % 2 == 0 else "בנות")
+		for z in range(-27, 19, 7):
+			_b(Vector3(0.35, 0.08, 1.5), Vector3(20.3, top - 0.05, z), "glow")
+		_b(Vector3(0.35, 0.08, 1.5), Vector3(28.0, top - 0.05, -10.0), "glow")
+		_b(Vector3(0.05, 1.0, 1.8), Vector3(23.93, base + 1.75, -23.4), "wood")
+		for k in 4:
+			_b(Vector3(0.02, 0.3, 0.26), Vector3(23.9, base + 1.55 + (k % 2) * 0.35, -24.0 + k * 0.4), "frame")
+		var name_of: String = ["קומת קרקע", "קומה א׳", "קומה ב׳", "קומה ג׳"][floor_index]
+		_label(name_of, Vector3(20.0, base + 2.75, 19.15), PI, 0.3, Color(0.1, 0.25, 0.3))
+		_label(name_of, Vector3(20.0, base + 2.75, -30.54), 0.0, 0.3, Color(0.1, 0.25, 0.3))
+	_flight(0.0, -2.0, -10.0)
+	_flight(FLOOR_H, 12.0, 4.0)
+	_flight(2 * FLOOR_H, -2.0, -10.0)
+	_label("יציאה למרפסת", Vector3(17.86, UPPER + 2.75, -21.8), PI * 0.5, 0.22, Color(0.1, 0.25, 0.3))
+
+
+## Building 100, the westernmost wing, beyond building 200 towards HaGalil
+## street. Its first floor is reached over the bridge; height and size are estimates.
+func _building_100() -> void:
+	var h := 3 * FLOOR_H
+	var two := 2 * FLOOR_H
+	_span(49.0, 63.0, 0, UPPER, -28.0, 19.6, "cream", 1)
+	_span(49.0, 63.0, two, h, -28.0, 19.6, "cream", 1)
+	_span(56.0, 63.0, UPPER, two, -28.0, 19.6, "cream", 1)
+	_span(49.0, 56.0, UPPER, two, -28.0, -27.6, "cream", 1)
+	_span(49.0, 56.0, UPPER, two, 19.2, 19.6, "cream", 1)
+	_span(49.0, 49.4, UPPER, two, -27.6, -22.0, "cream", 1)
+	_span(49.0, 49.4, UPPER, two, -18.5, 19.2, "cream", 1)
+	_span(49.0, 49.4, 6.2, two, -22.0, -18.5, "cream", 1)
+	_roof_edge(49.0, 63.0, -28.0, 19.6, h)
+	_ribbons("z", 49.0, -1.0, -25.0, 17.0, [0, 2])
+	_ribbons("z", 49.0, -1.0, -16.0, 17.0, [1])
+	_ribbons("z", 63.0, 1.0, -25.0, 17.0, [0, 1, 2])
+	_b(Vector3(5.2, 1.0, 0.12), Vector3(56.0, 7.2, 19.66), "sign_blue")
+	_label("בניין 100", Vector3(56.0, 7.2, 19.74), 0.0, 0.75)
+	_span(48.86, 49.0, 0, 2.5, -6.0, -3.6, "teal")
+	_b(Vector3(1.3, 0.12, 3.4), Vector3(48.4, 2.75, -4.8), "awning")
+	_label("בניין 100", Vector3(48.9, 3.15, -4.8), -PI * 0.5, 0.36, Color(0.1, 0.2, 0.35))
+
+	_zone = "in100|"
+	_span(49.4, 56.0, UPPER - 0.01, UPPER + 0.015, -27.6, 19.2, "terrazzo")
+	_span(49.4, 56.0, two - 0.04, two - 0.005, -27.6, 19.2, "int_wall")
+	_painted(55.96, 55.995, UPPER, -27.6, 19.2)
+	_painted(49.405, 49.44, UPPER, -27.6, -22.0)
+	_painted(49.405, 49.44, UPPER, -18.5, 19.2)
+	_painted(49.44, 55.96, UPPER, -27.6, -27.57)
+	_painted(49.44, 55.96, UPPER, 19.17, 19.2)
+	var room := 111
+	for z in [-24.0, -14.0, -6.0, 2.0, 10.0, 16.0]:
+		_span(55.9, 55.96, UPPER, UPPER + 2.3, z - 0.6, z + 0.6, "int_door")
+		_label("כיתה %d" % room, Vector3(55.89, UPPER + 2.5, z), -PI * 0.5, 0.2, Color(0.12, 0.12, 0.14))
+		room += 1
+	for z in [-12.0, -4.0, 4.0, 12.0]:
+		_card("ribbon", Vector3(49.46, UPPER + 1.85, z), Vector3(0, 0, -3.6), Vector3(0, 1.4, 0), Vector3(1, 0, 0),
+			Rect2(0.5, 0, 0.375, 1))
+	for z in range(-24, 19, 7):
+		_b(Vector3(0.35, 0.08, 1.5), Vector3(52.6, two - 0.2, z), "glow")
+	_label("בניין 100  ·  קומה א׳", Vector3(52.6, UPPER + 2.75, 19.14), PI, 0.3, Color(0.1, 0.25, 0.3))
+	_zone = ""
+
+
+## Covered bridge between the first floors of buildings 100 and 200, at their
+## southern end. Also the hall inside 200 that leads to it.
+func _bridge() -> void:
+	var two := 2 * FLOOR_H
+	_span(24.0, 49.4, UPPER - 0.25, UPPER, -22.0, -18.5, "concrete", 1)
+	for z in [[-22.25, -22.0], [-18.5, -18.25]]:
+		_span(36.3, 49.0, UPPER, UPPER + 1.0, z[0], z[1], "cream", 1)
+		_span(36.3, 49.0, 5.7, 5.95, z[0], z[1], "cream")
+		var x := 36.4
+		while x <= 48.9:
+			_b(Vector3(0.09, 1.75, 0.09), Vector3(x, UPPER + 1.85, (z[0] + z[1]) * 0.5), "teal")
+			x += 1.55
+		var wall := BoxShape3D.new()
+		wall.size = Vector3(12.7, 2.4, 0.25)
+		_solid(wall, Transform3D(Basis(), Vector3(42.65, UPPER + 1.2, (z[0] + z[1]) * 0.5)), FENCE_LAYER)
+	_span(36.1, 49.2, 5.95, 6.2, -22.5, -18.0, "concrete", 1)
+	_shadow(42.6, -20.25, 13.5, 4.5, 0.05)
+	_zone = "in200|"
+	_span(24.0, 36.3, UPPER - 0.005, UPPER + 0.02, -22.0, -18.5, "terrazzo")
+	_painted(24.0, 36.3, UPPER, -21.998, -21.97)
+	_painted(24.0, 36.3, UPPER, -18.53, -18.502)
+	_span(24.0, 36.3, two - 0.04, two - 0.005, -22.0, -18.5, "int_wall")
+	_b(Vector3(1.5, 0.08, 0.35), Vector3(30.0, two - 0.2, -20.25), "glow")
+	_label("גשר לבניין 100", Vector3(23.9, UPPER + 2.75, -20.25), -PI * 0.5, 0.24, Color(0.1, 0.25, 0.3))
+	_zone = ""
+	_label("לבניין 200", Vector3(49.45, UPPER + 2.55, -20.25), PI * 0.5, 0.24, Color(0.1, 0.25, 0.3))
+
+
+## The fourth row, south-east of the others. Its place is an assumption.
+func _fourth_row() -> void:
+	var h := 3 * FLOOR_H
+	_span(-68.0, -54.0, 0, h, -30.0, 12.0, "cream", 1)
+	_roof_edge(-68.0, -54.0, -30.0, 12.0, h)
+	_ribbons("z", -54.0, 1.0, -27.0, 10.0, [0, 1, 2])
+	_ribbons("z", -68.0, -1.0, -27.0, 10.0, [0, 1, 2])
 
 
 ## The wing across the courtyard, with the low one-storey strip in front of it.
@@ -364,33 +661,129 @@ func _west_wing() -> void:
 		_aircon(-28.6, 0.55 + int(unit[0]) * FLOOR_H + 0.1, unit[1], 1.0)
 
 
+## Under the terrace: the entrance hall, the teachers' room and the principal's
+## office. The inner layout is invented.
+func _offices() -> void:
+	var top := UPPER - 0.1
+	_span(-19.6, -4.0, 0, top, -30.5, -16.2, "cream", 1)
+	_span(-4.0, 11.4, 0, top, -16.5, -16.2, "cream", 1)
+	_span(13.8, 17.4, 0, top, -16.5, -16.2, "cream", 1)
+	_span(11.4, 13.8, 2.5, top, -16.5, -16.2, "cream", 1)
+	_span(-4.0, 17.4, 0, top, -30.5, -30.2, "cream", 1)
+	_span(-4.0, 17.4, 0.0, 0.035, -30.2, -16.2, "terrazzo")
+	_span(-4.0, 17.4, top - 0.03, top - 0.002, -30.2, -16.5, "int_wall")
+	# Partitions: teachers' room | hall, and hall | principal's office.
+	_span(7.9, 8.1, 0, top, -30.2, -20.6, "int_wall", 1)
+	_span(7.9, 8.1, 0, top, -19.0, -16.5, "int_wall", 1)
+	_span(7.9, 8.1, 2.4, top, -20.6, -19.0, "int_wall", 1)
+	_span(8.1, 9.6, 0, top, -23.1, -22.9, "int_wall", 1)
+	_span(11.2, 17.4, 0, top, -23.1, -22.9, "int_wall", 1)
+	_span(9.6, 11.2, 2.4, top, -23.1, -22.9, "int_wall", 1)
+	_painted(-3.995, -3.96, 0.0, -30.2, -16.5)
+	_painted(-4.0, 7.9, 0.0, -30.2, -30.17)
+	_painted(8.1, 17.4, 0.0, -30.2, -30.17)
+	for z in [-20.6, -19.0]:
+		_span(7.85, 8.15, 0, 2.4, z - 0.05, z + 0.05, "int_door")
+	for x in [9.6, 11.2]:
+		_span(x - 0.05, x + 0.05, 0, 2.4, -23.15, -22.85, "int_door")
+	_label("חדר מורים", Vector3(8.14, 2.65, -19.8), PI * 0.5, 0.28, Color(0.1, 0.2, 0.35))
+	_b(Vector3(2.9, 0.62, 0.05), Vector3(13.6, 1.75, -22.86), "sign_dark")
+	_label("משרד המנהל", Vector3(13.6, 1.9, -22.82), 0.0, 0.26)
+	_label("זאב פיינשטיין", Vector3(13.6, 1.6, -22.82), 0.0, 0.26)
+	# Teachers' room: a long table, chairs, lockers and a coffee corner.
+	_b(Vector3(2.0, 0.07, 7.0), Vector3(1.5, 0.76, -24.0), "wood")
+	for z in [-26.8, -24.0, -21.2]:
+		_b(Vector3(1.6, 0.72, 0.1), Vector3(1.5, 0.38, z), "wood")
+	var long_table := BoxShape3D.new()
+	long_table.size = Vector3(2.0, 0.85, 7.0)
+	_solid(long_table, Transform3D(Basis(), Vector3(1.5, 0.42, -24.0)), 1)
+	for i in 5:
+		for side in [-1.0, 1.0]:
+			var z := -26.8 + i * 1.4
+			_b(Vector3(0.45, 0.06, 0.45), Vector3(1.5 + side * 1.35, 0.47, z), "int_door")
+			_b(Vector3(0.06, 0.55, 0.45), Vector3(1.5 + side * 1.57, 0.75, z), "int_door")
+	for i in 14:
+		_span(-3.96, -3.5, 0, 2.0, -29.6 + i * 0.6, -29.05 + i * 0.6, "int_dado", 1)
+	_span(3.0, 6.5, 0, 0.9, -30.17, -29.6, "frame", 1)
+	_cyl(0.16, 0.36, Vector3(3.6, 1.08, -29.85), "car_chrome")
+	_span(-2.5, 1.5, 1.1, 2.2, -30.17, -30.13, "wood")
+	for i in 8:
+		_b(Vector3(0.32, 0.42, 0.02), Vector3(-2.1 + i * 0.45, 1.5 + (i % 2) * 0.35, -30.11), "frame")
+	# The principal's office.
+	_b(Vector3(2.2, 0.07, 1.0), Vector3(14.0, 0.78, -27.2), "wood")
+	_b(Vector3(2.1, 0.74, 0.06), Vector3(14.0, 0.39, -26.75), "wood", 1)
+	_b(Vector3(0.6, 0.1, 0.55), Vector3(14.0, 0.5, -28.3), "sign_dark")
+	_b(Vector3(0.6, 0.85, 0.12), Vector3(14.0, 0.95, -28.62), "sign_dark")
+	for x in [13.0, 15.0]:
+		_b(Vector3(0.5, 0.06, 0.45), Vector3(x, 0.47, -25.7), "int_door")
+		_b(Vector3(0.5, 0.5, 0.06), Vector3(x, 0.75, -25.45), "int_door")
+	_span(8.2, 8.75, 0, 2.3, -29.8, -26.0, "wood", 1)
+	for shelf in 4:
+		for i in 11:
+			_b(Vector3(0.05, 0.34, 0.2), Vector3(8.77, 0.35 + shelf * 0.55, -29.6 + i * 0.32),
+				["flag_blue", "terracotta", "int_dado", "frame"][(i + shelf) % 4])
+	_cyl(0.03, 2.2, Vector3(16.6, 1.1, -29.6), "car_chrome")
+	_b(Vector3(0.7, 0.48, 0.02), Vector3(16.22, 1.95, -29.6), "frame")
+	for stripe in [2.09, 1.81]:
+		_b(Vector3(0.7, 0.07, 0.03), Vector3(16.22, stripe, -29.6), "flag_blue")
+	_painted(17.36, 17.395, 0.0, -30.2, -16.5)
+	for spot in [[1.5, -24.0], [13.0, -19.6], [13.0, -26.8]]:
+		_b(Vector3(1.6, 0.07, 0.4), Vector3(spot[0], top - 0.07, spot[1]), "glow")
+
+
+func _label(text: String, pos: Vector3, yaw: float, height_m: float, color := Color.WHITE) -> void:
+	super(text, pos, yaw, height_m, color)
+	var label := get_child(get_child_count() - 1) as Label3D
+	label.visibility_range_end = 16.0 if _zone != "" else maxf(height_m * 110.0, 24.0)
+
+
+## A solid guard rail so nobody walks off the terrace.
+func _rail(x0: float, x1: float, z0: float, z1: float) -> void:
+	var along_x := x1 - x0 > z1 - z0
+	var length := x1 - x0 if along_x else z1 - z0
+	var n := int(length / 0.45)
+	for i in n + 1:
+		var t := i * length / n
+		_b(Vector3(0.07, 1.05, 0.07), Vector3(x0 + t if along_x else x0, UPPER + 0.52, z0 if along_x else z0 + t), "teal")
+	_span(x0 - 0.04, x1 + 0.04, UPPER + 1.05, UPPER + 1.13, z0 - 0.04, z1 + 0.04, "teal")
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(x1 - x0 + 0.12, 1.4, z1 - z0 + 0.12)
+	_solid(shape, Transform3D(Basis(), Vector3((x0 + x1) * 0.5, UPPER + 0.7, (z0 + z1) * 0.5)), FENCE_LAYER)
+
+
 ## The raised terrace opposite the street, with the lettering on its wall.
 func _terrace_building() -> void:
-	_span(-19.6, 17.4, 0, 3.8, -30.5, -16.2, "cream", 1)
-	_span(-19.8, 17.4, 3.8, 3.98, -30.7, -16.0, "concrete")
-	_label("רשת אורט לקידום החינוך המדעי והטכנולוגי", Vector3(-4.5, 2.85, -16.15), 0.0, 0.78, Color(0.12, 0.35, 0.38))
-	# Window strip and railing on the edge of the terrace.
-	var x := -19.4
-	while x <= 17.2:
-		_b(Vector3(0.09, 1.05, 0.09), Vector3(x, 4.5, -16.2), "teal")
-		x += 0.45
-	_span(-19.6, 17.4, 5.0, 5.1, -16.27, -16.13, "teal")
+	_zone = "office|"
+	_offices()
+	_zone = ""
+	_span(-19.6, 17.4, UPPER - 0.1, UPPER, -30.5, -16.2, "concrete", 1)
+	_label("רשת אורט לקידום החינוך המדעי והטכנולוגי", Vector3(-4.5, 2.7, -16.15), 0.0, 0.7, Color(0.12, 0.35, 0.38))
+	_rail(-19.55, 17.35, -16.25, -16.25)
+	_rail(-19.55, 17.35, -30.45, -30.45)
+	_rail(-19.55, -19.55, -30.45, -16.25)
 	# Hedge under the lettering.
-	_span(-19.4, 6.5, 0, 1.9, -16.2, -15.4, "leaves", 1)
-	# Entrance with a blue awning.
-	_span(10.6, 14.6, 0, 2.7, -16.22, -16.1, "glass")
-	for px in [10.6, 12.6, 14.6]:
-		_span(px - 0.06, px + 0.06, 0, 2.7, -16.2, -16.02, "teal")
-	_b(Vector3(7.2, 0.12, 2.0), Vector3(12.9, 3.0, -15.2), "awning")
+	_span(-19.4, 6.5, 0, 1.8, -16.2, -15.4, "leaves", 1)
+	# Entrance to the offices, doors open, under a blue awning.
+	for px in [11.4, 13.8]:
+		_span(px - 0.06, px + 0.06, 0, 2.5, -16.55, -16.05, "teal")
+		_span(px - 0.04, px + 0.04, 0, 2.4, -16.1, -15.0, "teal")
+	for px in [10.2, 15.0]:
+		_span(px - 0.8, px + 0.8, 0.9, 2.3, -16.2, -16.14, "glass")
+	_label("חדר מורים  ·  משרד המנהל", Vector3(12.6, 3.05, -14.18), 0.0, 0.24)
+	_b(Vector3(7.2, 0.12, 2.0), Vector3(12.9, 2.75, -15.2), "awning")
 	for i in 3:
-		_span(9.8, 16.0, 0.0, 0.07 * (3 - i), -16.2, -15.3 + i * 0.35, "terracotta")
-	# Tables and closed umbrellas upstairs.
+		_span(9.8, 16.0, 0.0, 0.02 + 0.008 * (3 - i), -16.2, -15.3 + i * 0.35, "terracotta")
+	# Tables with benches and closed umbrellas upstairs.
 	for tx in [-13.0, -5.0, 3.0, 11.0]:
 		for tz in [-26.0, -20.5]:
-			_b(Vector3(1.8, 0.1, 0.9), Vector3(tx + 1.4, 4.75, tz), "wood")
-			_b(Vector3(1.6, 0.6, 0.12), Vector3(tx + 1.4, 4.35, tz), "wood")
-		_cyl(0.05, 3.0, Vector3(tx, 5.5, -23.0), "fence")
-		_cyl(0.32, 2.0, Vector3(tx, 6.3, -23.0), "frame", 0, 0.05)
+			_b(Vector3(1.8, 0.1, 0.9), Vector3(tx + 1.4, UPPER + 0.76, tz), "wood")
+			_b(Vector3(1.6, 0.72, 0.12), Vector3(tx + 1.4, UPPER + 0.36, tz), "wood")
+			_b(Vector3(1.8, 0.08, 0.35), Vector3(tx + 1.4, UPPER + 0.44, tz + 0.75), "wood")
+			var table := BoxShape3D.new()
+			table.size = Vector3(1.8, 0.8, 0.9)
+			_solid(table, Transform3D(Basis(), Vector3(tx + 1.4, UPPER + 0.4, tz)), 1)
+		_cyl(0.05, 3.0, Vector3(tx, UPPER + 1.5, -23.0), "fence", FENCE_LAYER)
+		_cyl(0.32, 2.0, Vector3(tx, UPPER + 2.3, -23.0), "frame", 0, 0.05)
 
 
 # ---------------------------------------------------------------- courtyard
@@ -483,7 +876,7 @@ func _courtyard() -> void:
 			[3.6, 12.3, 11.5, 11.6], [3.6, 12.3, 1.4, 1.5], [6.0, 9.9, -6.1, -6.0], [6.0, 6.1, -8.7, -6.0],
 			[9.8, 9.9, -8.7, -6.0], [6.0, 9.9, 8.9, 9.0], [6.0, 6.1, 9.0, 11.6], [9.8, 9.9, 9.0, 11.6]]:
 		_span(line[0], line[1], 0.02, 0.028, line[2], line[3], "frame")
-	for z in [-11.6, 0.0, 7.3, 15.2]:
+	for z in [-9.8, 0.0, 7.3, 15.2]:
 		_palm(15.6, z, 5.2 + _rng.randf_range(-0.5, 0.8))
 	_palm(-18.3, -2.0, 5.6)
 	_broad_tree(-12.8, 18.0, 2.8)
@@ -501,7 +894,7 @@ func _courtyard() -> void:
 			_b(Vector3(1.1, 0.1, 0.045), Vector3(fx + 0.6, stripe, -14.6), "flag_blue")
 		_b(Vector3(0.24, 0.24, 0.05), Vector3(fx + 0.6, 6.55, -14.6), "flag_blue")
 	# Potted bougainvillea.
-	for pot in [[-9.0, -13.5], [1.5, -13.8], [8.6, -12.0], [-17.0, 9.0]]:
+	for pot in [[-9.0, -13.5], [1.5, -13.8], [8.6, -13.0], [-17.0, 9.0]]:
 		_cyl(0.3, 0.6, Vector3(pot[0], 0.3, pot[1]), "terracotta", FENCE_LAYER, 0.45)
 		for i in 5:
 			_ball(0.32, Vector3(pot[0] + _rng.randf_range(-0.35, 0.35), 0.95 + _rng.randf_range(-0.2, 0.35),
@@ -511,8 +904,8 @@ func _courtyard() -> void:
 ## A plain court, as it was before today's coloured surfaces, south-east of the
 ## buildings. Its exact distance and size are assumptions.
 func _sports_court() -> void:
-	_span(-78.0, -50.0, 0.0, 0.02, -34.0, 8.0, "asphalt")
-	var mid_x := -64.0
+	_span(-100.0, -72.0, 0.0, 0.02, -34.0, 8.0, "asphalt")
+	var mid_x := -86.0
 	var mid_z := -13.0
 	var x0 := mid_x - 8.0
 	var x1 := mid_x + 8.0
@@ -531,7 +924,7 @@ func _sports_court() -> void:
 		_b(Vector3(1.8, 1.05, 0.08), Vector3(mid_x, 3.35, pz + inward * 0.95), "frame")
 		_b(Vector3(0.45, 0.05, 0.45), Vector3(mid_x, 3.05, pz + inward * 1.22), "terracotta")
 	# Low chain fence on three sides, open towards the school.
-	for run in [[-78.0, -78.0, -34.0, 8.0], [-78.0, -50.0, -34.0, -34.0], [-78.0, -50.0, 8.0, 8.0]]:
+	for run in [[-100.0, -100.0, -34.0, 8.0], [-100.0, -72.0, -34.0, -34.0], [-100.0, -72.0, 8.0, 8.0]]:
 		var along_x: bool = run[2] == run[3]
 		var from: float = run[0] if along_x else run[2]
 		var to: float = run[1] if along_x else run[3]
@@ -552,32 +945,67 @@ func _sports_court() -> void:
 
 # ---------------------------------------------------------------- street side
 
-func _fence_run(x0: float, x1: float, z: float) -> void:
-	_span(x0, x1, 0, 0.35, z - 0.12, z + 0.12, "concrete")
-	var x := x0
-	while x <= x1:
-		_b(Vector3(0.05, 1.75, 0.05), Vector3(x, 1.2, z), "fence")
-		x += 0.24
-	_span(x0, x1, 1.88, 1.94, z - 0.04, z + 0.04, "fence")
-	_span(x0, x1, 0.55, 0.61, z - 0.04, z + 0.04, "fence")
+## Railings from (x0, z0) to (x1, z1), axis-aligned.
+func _fence_run(x0: float, x1: float, z0: float, z1: float) -> void:
+	var along_x := z0 == z1
+	var length := x1 - x0 if along_x else z1 - z0
+	var mid := Vector3((x0 + x1) * 0.5, 0, (z0 + z1) * 0.5)
+	var size := func(h: float, thick: float) -> Vector3:
+		return Vector3(length, h, thick) if along_x else Vector3(thick, h, length)
+	_b(size.call(0.35, 0.24), mid + Vector3(0, 0.175, 0), "concrete")
+	var t := 0.0
+	while t <= length:
+		_b(Vector3(0.05, 1.75, 0.05), Vector3(x0 + t if along_x else x0, 1.2, z0 if along_x else z0 + t), "fence")
+		t += 0.24
+	_b(size.call(0.06, 0.08), mid + Vector3(0, 1.91, 0), "fence")
+	_b(size.call(0.06, 0.08), mid + Vector3(0, 0.58, 0), "fence")
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(x1 - x0, 2.0, 0.2)
-	_solid(shape, Transform3D(Basis(), Vector3((x0 + x1) * 0.5, 1.0, z)), FENCE_LAYER)
+	shape.size = size.call(2.0, 0.2)
+	_solid(shape, Transform3D(Basis(), mid + Vector3(0, 1.0, 0)), FENCE_LAYER)
+
+
+## Gate posts with an open leaf swung inwards.
+func _gate(x0: float, x1: float) -> void:
+	for x in [x0, x1]:
+		_span(x - 0.25, x + 0.25, 0, 2.6, FENCE_Z - 0.25, FENCE_Z + 0.25, "cream", 1)
+	for i in 12:
+		_b(Vector3(0.05, 1.8, 0.05), Vector3(x0 + 0.05, 1.0, FENCE_Z - 0.3 - i * 0.24), "teal")
+	_span(x0 + 0.02, x0 + 0.08, 1.9, 1.96, FENCE_Z - 3.0, FENCE_Z - 0.25, "teal")
+
+
+func _guard_booth(x: float, z: float) -> void:
+	_span(x - 0.95, x + 0.95, 0, 1.1, z - 0.95, z + 0.95, "cream_dark", 1)
+	for px in [-0.9, 0.9]:
+		for pz in [-0.9, 0.9]:
+			_b(Vector3(0.1, 1.2, 0.1), Vector3(x + px, 1.7, z + pz), "teal")
+	_span(x - 0.9, x + 0.9, 1.15, 2.25, z - 0.9, z - 0.86, "glass")
+	_span(x + 0.86, x + 0.9, 1.15, 2.25, z - 0.9, z + 0.9, "glass")
+	_span(x - 0.9, x + 0.9, 1.15, 2.25, z + 0.86, z + 0.9, "glass")
+	_span(x - 1.3, x + 1.3, 2.3, 2.45, z - 1.3, z + 1.3, "awning")
+	_shadow(x, z, 3.4, 3.4)
+	_label("שומר", Vector3(x - 0.97, 0.75, z), -PI * 0.5, 0.28, Color(0.1, 0.15, 0.3))
 
 
 func _fence_and_gate() -> void:
-	_fence_run(-82.0, -22.6, 21.4)
-	_fence_run(-16.4, 62.0, 21.4)
-	for x in [-22.6, -16.4]:
-		_span(x - 0.25, x + 0.25, 0, 2.6, 21.15, 21.65, "cream", 1)
-	# Gate leaf standing open.
-	for i in 12:
-		_b(Vector3(0.05, 1.8, 0.05), Vector3(-22.55, 1.0, 21.1 - i * 0.24), "teal")
-	_span(-22.58, -22.52, 1.9, 1.96, 18.4, 21.15, "teal")
-	_b(Vector3(3.4, 0.7, 0.1), Vector3(-13.9, 2.35, 21.5), "sign_blue")
-	_label("אורט ביאליק", Vector3(-13.9, 2.35, 21.57), 0.0, 0.5)
-	_street_sign("ניר עם", -10.0, 24.9)
-	_street_sign("חרמון", -27.0, 35.2)
+	_fence_run(-104.0, -22.6, FENCE_Z, FENCE_Z)
+	_fence_run(-16.4, 38.0, FENCE_Z, FENCE_Z)
+	_fence_run(43.5, SIDE_FENCE_X, FENCE_Z, FENCE_Z)
+	_fence_run(SIDE_FENCE_X, SIDE_FENCE_X, -36.0, FENCE_Z)
+	_gate(-22.6, -16.4)
+	_b(Vector3(3.4, 0.7, 0.1), Vector3(-13.9, 2.35, FENCE_Z + 0.1), "sign_blue")
+	_label("אורט ביאליק", Vector3(-13.9, 2.35, FENCE_Z + 0.17), 0.0, 0.5)
+	# North-west entrance: gate, raised barrier and the guard's booth.
+	_gate(38.0, 43.5)
+	_guard_booth(44.6, 22.4)
+	_cyl(0.12, 1.1, Vector3(43.0, 0.55, FENCE_Z + 0.6), "frame", FENCE_LAYER)
+	for i in 10:
+		var t := 0.25 + i * 0.45
+		_add_mesh_box(Vector3(0.45, 0.1, 0.08), Basis(Vector3.BACK, -1.05),
+			Vector3(43.0 - cos(1.05) * t, 1.05 + sin(1.05) * t, FENCE_Z + 0.6), "flower" if i % 2 == 0 else "frame")
+	_b(Vector3(3.4, 0.5, 0.1), Vector3(47.0, 2.3, FENCE_Z + 0.1), "sign_blue")
+	_label("כניסה צפון-מערבית", Vector3(47.0, 2.3, FENCE_Z + 0.17), 0.0, 0.3)
+	_street_sign("ניר עם", -10.0, 28.4)
+	_street_sign("חרמון", -27.0, 38.7)
 
 
 func _street_sign(text: String, x: float, z: float) -> void:
@@ -587,13 +1015,56 @@ func _street_sign(text: String, x: float, z: float) -> void:
 	_label(text, Vector3(x, 2.95, z - 0.05), PI, 0.32)
 
 
+func _park(parts: Dictionary, x: float, z: float, yaw: float, lean := 0.0) -> void:
+	var place := Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, lean), Vector3(x, 0.12, z))
+	for key in parts:
+		_add_mesh(parts[key], place, key)
+
+
+## Motorcycles and scooters outside the fence, pupils' bicycles chained to it.
+func _two_wheelers() -> void:
+	var bikes := [
+		TwoWheelers.enduro("car_white", "car_blue", true),  # TSX
+		TwoWheelers.enduro("car_red", "car_white", true),  # TSW
+		TwoWheelers.enduro("car_white", "car_red", false),  # DT50
+		TwoWheelers.scooter("car_green", true),  # Typhoon
+		TwoWheelers.scooter("car_red", false),  # Sanyang 50
+		TwoWheelers.enduro("car_blue", "car_white", true),
+		TwoWheelers.scooter("car_white", false),
+		TwoWheelers.scooter("car_trim", true),
+	]
+	var z := FENCE_Z + 1.25
+	for i in bikes.size():
+		var x := 46.6 + i * 1.35
+		_park(bikes[i], x, z, _rng.randf_range(-0.12, 0.12), 0.08)
+		_shadow(x, z, 1.0, 2.3, 0.135)
+		var shape := BoxShape3D.new()
+		shape.size = Vector3(0.6, 1.1, 1.9)
+		_solid(shape, Transform3D(Basis(), Vector3(x, 0.65, z)), FENCE_LAYER)
+	var paints := ["car_red", "car_blue", "car_green", "car_trim", "car_beige", "car_white"]
+	var frames := []
+	for paint in paints:
+		frames.append(TwoWheelers.bicycle(paint))
+	var fz := FENCE_Z + 0.42
+	for i in 9:
+		var x := 21.0 + i * 1.75
+		_park(frames[i % frames.size()], x, fz, PI * (0.5 if i % 3 else -0.5), 0.12)
+		# The chain round the fence.
+		_add_mesh_box(Vector3(0.04, 0.04, 0.34), Basis(Vector3.RIGHT, -0.35), Vector3(x + 0.1, 0.78, FENCE_Z + 0.16), "car_chrome")
+		_add_mesh_box(Vector3(0.09, 0.11, 0.06), Basis(), Vector3(x + 0.1, 0.72, FENCE_Z + 0.3), "car_beige")
+		_shadow(x, fz, 1.9, 0.6, 0.135)
+	var rack := BoxShape3D.new()
+	rack.size = Vector3(17.0, 1.0, 0.45)
+	_solid(rack, Transform3D(Basis(), Vector3(28.0, 0.6, fz)), FENCE_LAYER)
+
+
 ## Saloons of the period, parked along the school side.
 func _parked_cars() -> void:
 	var paints := ["car_white", "car_blue", "car_beige", "car_green", "car_white"]
 	var wheel := CarMesh.wheel()
 	var i := 0
-	for x in [-38.0, -31.0, 1.5, 9.5, 16.0, 22.0, 28.0, 38.0, 45.0]:
-		var place := Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(x, 0.0, 26.9))
+	for x in [-38.0, -31.0, 1.5, 9.5, 16.0, 22.0, 28.0, 49.0, 56.0]:
+		var place := Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(x, 0.0, CARS_Z))
 		var parts := CarMesh.body(paints[i % paints.size()])
 		for key in parts:
 			_add_mesh(parts[key], place, key)
@@ -601,10 +1072,10 @@ func _parked_cars() -> void:
 			for wz in [-CarMesh.WHEEL_Z, CarMesh.WHEEL_Z]:
 				for key in wheel:
 					_add_mesh(wheel[key], place * Transform3D(Basis(), Vector3(wx, CarMesh.WHEEL_R, wz)), key)
-		_shadow(x, 26.9, 5.4, 2.8, 0.035)
+		_shadow(x, CARS_Z, 5.4, 2.8, 0.035)
 		var shape := BoxShape3D.new()
 		shape.size = Vector3(4.2, 1.4, 1.8)
-		_solid(shape, Transform3D(Basis(), Vector3(x, 0.8, 26.9)), 1)
+		_solid(shape, Transform3D(Basis(), Vector3(x, 0.8, CARS_Z)), 1)
 		i += 1
 
 
@@ -613,16 +1084,16 @@ func _power_lines() -> void:
 	var xs := [-74.0, -52.0, -30.0, -8.0, 14.0, 36.0, 58.0]
 	for i in xs.size():
 		var x: float = xs[i]
-		_cyl(0.14, 8.0, Vector3(x, 4.0, 36.6), "wood", FENCE_LAYER, 0.1)
-		_b(Vector3(0.1, 0.1, 1.5), Vector3(x, 7.7, 36.6), "wood")
+		_cyl(0.14, 8.0, Vector3(x, 4.0, 40.1), "wood", FENCE_LAYER, 0.1)
+		_b(Vector3(0.1, 0.1, 1.5), Vector3(x, 7.7, 40.1), "wood")
 		if i + 1 < xs.size():
 			var span: float = xs[i + 1] - x
 			for dz in [-0.65, 0.0, 0.65]:
 				for k in 6:
 					var t0 := k / 6.0
 					var t1 := (k + 1) / 6.0
-					var a := Vector3(x + span * t0, 7.75 - sin(t0 * PI) * 0.45, 36.6 + dz)
-					var c := Vector3(x + span * t1, 7.75 - sin(t1 * PI) * 0.45, 36.6 + dz)
+					var a := Vector3(x + span * t0, 7.75 - sin(t0 * PI) * 0.45, 40.1 + dz)
+					var c := Vector3(x + span * t1, 7.75 - sin(t1 * PI) * 0.45, 40.1 + dz)
 					var run := c - a
 					_add_mesh_box(Vector3(run.length(), 0.025, 0.025), Basis(Vector3.BACK, atan2(run.y, run.x)),
 						(a + c) * 0.5, "cable")
@@ -630,32 +1101,32 @@ func _power_lines() -> void:
 
 ## Placeholders across the street: low blocks with shutters and solar heaters.
 func _surroundings() -> void:
-	_span(-82, 62, 0, 1.3, 37.2, 38.0, "leaves", 1)
+	_span(-82, 62, 0, 1.3, 40.7, 41.5, "leaves", 1)
 	var x := -73.0
 	for n in 7:
 		var width := 13.0 + (n % 3) * 2.0
 		var h := FLOOR_H * (2 + n % 2)
-		_span(x - width * 0.5, x + width * 0.5, 0, h, 42.0, 50.0, "cream_dark" if n % 2 == 0 else "cream")
-		_card("house", Vector3(x, h * 0.5, 41.97), Vector3(-width, 0, 0), Vector3(0, h, 0), Vector3(0, 0, -1),
+		_span(x - width * 0.5, x + width * 0.5, 0, h, 45.5, 53.5, "cream_dark" if n % 2 == 0 else "cream")
+		_card("house", Vector3(x, h * 0.5, 45.47), Vector3(-width, 0, 0), Vector3(0, h, 0), Vector3(0, 0, -1),
 			Rect2(0, 0, width / 6.0, h / (FLOOR_H * 2.0)))
-		_span(x - width * 0.5 - 0.2, x + width * 0.5 + 0.2, h, h + 0.2, 41.8, 50.2, "concrete")
+		_span(x - width * 0.5 - 0.2, x + width * 0.5 + 0.2, h, h + 0.2, 45.3, 53.7, "concrete")
 		for k in 3:
 			var hx := x - width * 0.3 + k * width * 0.3
-			_add_mesh_box(Vector3(1.5, 0.08, 1.9), Basis(Vector3.RIGHT, -0.62), Vector3(hx, h + 0.85, 43.6), "panel")
-			_cyl(0.34, 1.5, Vector3(hx, h + 1.55, 44.6), "frame")
+			_add_mesh_box(Vector3(1.5, 0.08, 1.9), Basis(Vector3.RIGHT, -0.62), Vector3(hx, h + 0.85, 47.1), "panel")
+			_cyl(0.34, 1.5, Vector3(hx, h + 1.55, 48.1), "frame")
 		x += 21.0
 	for tx in [-55, -41, -22, -2, 19, 40, 55]:
-		_broad_tree(tx, 39.6, 1.8)
+		_broad_tree(tx, 43.1, 1.8)
 		_broad_tree(tx + 6, -72.0, 2.6)
 	_power_lines()
 
 
 func _bounds_walls() -> void:
-	for x in [-82.5, 62.5]:
+	for x in [-104.5, 72.5]:
 		var shape := BoxShape3D.new()
-		shape.size = Vector3(1, 8, 80)
+		shape.size = Vector3(1, 8, 84)
 		_solid(shape, Transform3D(Basis(), Vector3(x, 4, 2)), 1)
-	for z in [-36.5, 40.0]:
+	for z in [-36.5, 43.5]:
 		var shape := BoxShape3D.new()
-		shape.size = Vector3(146, 8, 1)
-		_solid(shape, Transform3D(Basis(), Vector3(-10, 4, z)), 1)
+		shape.size = Vector3(178, 8, 1)
+		_solid(shape, Transform3D(Basis(), Vector3(-16, 4, z)), 1)

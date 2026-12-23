@@ -1,12 +1,14 @@
 extends Control
 ## Multi-touch HUD: floating joystick (left half), camera drag (right half),
-## two buttons. Keyboard works too for desktop testing.
+## two buttons. Keyboard works too for desktop testing. The radar opens into a
+## labelled map when tapped.
 
 signal action_pressed
 signal look_dragged(relative: Vector2)
 
-const STICK_RADIUS := 110.0
-const BUTTON_RADIUS := 68.0
+const STICK_RADIUS := 132.0
+const BUTTON_RADIUS := 86.0
+const RADAR_RADIUS := 112.0
 
 ## True when the world comes from OpenStreetMap data: show the required credit.
 var on_map := false
@@ -15,6 +17,13 @@ var on_map := false
 var blocks: Array = []
 var roads: Array = []
 var court: Array = []
+var fences: Array = []
+var places: Array = []
+
+var _others := PackedVector2Array()
+var _car_at := Vector2.ZERO
+var _player_height := 0.0
+var _map_open := false
 
 var _player_at := Vector2.ZERO
 var _player_heading := 0.0
@@ -54,6 +63,21 @@ func sprint_held() -> bool:
 		or Input.is_physical_key_pressed(KEY_SPACE)
 
 
+func set_others(people: PackedVector2Array, car_at: Vector2, player_height: float) -> void:
+	_others = people
+	_car_at = car_at
+	_player_height = player_height
+
+
+## A phone held upright shrinks the whole canvas, so the controls grow back.
+func _ui() -> float:
+	return 1.45 if size.y > size.x else 1.0
+
+
+func _radar_center() -> Vector2:
+	return Vector2(RADAR_RADIUS + 18.0, RADAR_RADIUS + 18.0) * _ui()
+
+
 func set_view(at: Vector3, heading: float, camera_yaw: float) -> void:
 	_player_at = Vector2(at.x, at.z)
 	_player_heading = heading
@@ -70,11 +94,11 @@ func set_state(driving: bool, near_car: bool) -> void:
 
 
 func _sprint_center() -> Vector2:
-	return Vector2(size.x - 110.0, size.y - 120.0)
+	return size - Vector2(130.0, 138.0) * _ui()
 
 
 func _car_center() -> Vector2:
-	return Vector2(size.x - 270.0, size.y - 100.0)
+	return size - Vector2(332.0, 112.0) * _ui()
 
 
 func _input(event: InputEvent) -> void:
@@ -82,9 +106,13 @@ func _input(event: InputEvent) -> void:
 		var pos: Vector2 = make_input_local(event).position
 		if event.pressed:
 			_help_time = minf(_help_time, 4.0)
-			if (_driving or _near_car) and pos.distance_to(_car_center()) <= BUTTON_RADIUS * 1.15:
+			if _map_open:
+				_map_open = false
+			elif not places.is_empty() and pos.distance_to(_radar_center()) <= RADAR_RADIUS * _ui():
+				_map_open = true
+			elif (_driving or _near_car) and pos.distance_to(_car_center()) <= BUTTON_RADIUS * _ui() * 1.15:
 				action_pressed.emit()
-			elif pos.distance_to(_sprint_center()) <= BUTTON_RADIUS * 1.15:
+			elif pos.distance_to(_sprint_center()) <= BUTTON_RADIUS * _ui() * 1.15:
 				_sprint_finger = event.index
 			elif pos.x < size.x * 0.45 and _stick_finger == -1:
 				_stick_finger = event.index
@@ -97,7 +125,7 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventScreenDrag:
 		var local: InputEventScreenDrag = make_input_local(event)
 		if event.index == _stick_finger:
-			_stick_value = ((local.position - _stick_origin) / STICK_RADIUS).limit_length(1.0)
+			_stick_value = ((local.position - _stick_origin) / (STICK_RADIUS * _ui())).limit_length(1.0)
 		elif event.index == _look_finger:
 			look_dragged.emit(local.relative)
 	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E:
@@ -130,10 +158,11 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	var origin := _stick_origin if _stick_finger != -1 else Vector2(190.0, size.y - 170.0)
-	draw_circle(origin, STICK_RADIUS, Color(1, 1, 1, 0.10))
-	draw_arc(origin, STICK_RADIUS, 0.0, TAU, 48, Color(1, 1, 1, 0.45), 3.0, true)
-	draw_circle(origin + _stick_value * STICK_RADIUS, 46.0, Color(1, 1, 1, 0.38))
+	var reach := STICK_RADIUS * _ui()
+	var origin := _stick_origin if _stick_finger != -1 else Vector2(reach + 80.0, size.y - reach - 56.0)
+	draw_circle(origin, reach, Color(1, 1, 1, 0.12))
+	draw_arc(origin, reach, 0.0, TAU, 48, Color(1, 1, 1, 0.55), 4.0, true)
+	draw_circle(origin + _stick_value * reach, 58.0 * _ui(), Color(1, 1, 1, 0.42))
 
 	_button(_sprint_center(), "בלם יד" if _driving else "ריצה", _sprint_finger != -1)
 	if _driving or _near_car:
@@ -144,7 +173,7 @@ func _draw() -> void:
 	if on_map:
 		_centered("© OpenStreetMap contributors  ·  openstreetmap.org/copyright",
 			Vector2(size.x * 0.5, size.y - 14.0), 18)
-	_radar(Vector2(104.0, 104.0), 84.0)
+	_radar(_radar_center(), RADAR_RADIUS * _ui())
 	_right("%02d:%02d" % [int(_clock / 60.0), int(_clock) % 60], Vector2(size.x - 24.0, 58.0), 46,
 		Color(0.98, 0.86, 0.45))
 	if _radio_time > 0.0:
@@ -153,42 +182,94 @@ func _draw() -> void:
 		_right("ניר עם, קריית ביאליק", Vector2(size.x - 30.0, size.y - 220.0), 34,
 			Color(1.0, 0.95, 0.85, minf(_area_time, 1.0)))
 	if size.y > size.x:
-		_centered("מומלץ לסובב את הטלפון לרוחב", Vector2(size.x * 0.5, 110.0), 30)
+		_centered("מומלץ לסובב את הטלפון לרוחב", Vector2(size.x * 0.5, RADAR_RADIUS * _ui() * 2.0 + 80.0), 40)
 	elif _help_time > 0.0 and _radio_time <= 0.0:
-		_centered("אגודל שמאל: תנועה  ·  גרירה בצד ימין: מצלמה", Vector2(size.x * 0.5, 66.0), 22)
+		_centered("אגודל שמאל: תנועה  ·  גרירה בצד ימין: מצלמה  ·  נגיעה ברדאר: מפה", Vector2(size.x * 0.5, 66.0), 22)
+	if _map_open:
+		_full_map()
+
+
+## World shapes, projected by `to_screen`, clipped to `frame`.
+func _shapes(to_screen: Callable, frame: PackedVector2Array) -> void:
+	var rects := []
+	for r in roads:
+		rects.append([r, Color(0.50, 0.50, 0.52)])
+	if not court.is_empty():
+		rects.append([court, Color(0.24, 0.50, 0.40)])
+	for r in blocks:
+		rects.append([r, Color(0.93, 0.85, 0.66)])
+	for entry in rects:
+		var r: Array = entry[0]
+		var poly := PackedVector2Array()
+		for p in [Vector2(r[0], r[2]), Vector2(r[1], r[2]), Vector2(r[1], r[3]), Vector2(r[0], r[3])]:
+			poly.append(to_screen.call(p))
+		for piece in Geometry2D.intersect_polygons(poly, frame):
+			if piece.size() >= 3 and not Geometry2D.triangulate_polygon(piece).is_empty():
+				draw_colored_polygon(piece, entry[1])
+				piece.append(piece[0])
+				draw_polyline(piece, Color(0.1, 0.1, 0.1, 0.9), 2.0, true)
+	for f in fences:
+		for piece in Geometry2D.intersect_polyline_with_polygon(
+				PackedVector2Array([to_screen.call(Vector2(f[0], f[1])), to_screen.call(Vector2(f[2], f[3]))]), frame):
+			draw_polyline(piece, Color(1.0, 1.0, 1.0, 0.85), 2.5, true)
+	for p in _others:
+		var at: Vector2 = to_screen.call(p)
+		if Geometry2D.is_point_in_polygon(at, frame):
+			draw_circle(at, 4.0, Color(0.35, 0.85, 1.0))
+	var car_at: Vector2 = to_screen.call(_car_at)
+	if not _driving and Geometry2D.is_point_in_polygon(car_at, frame):
+		draw_rect(Rect2(car_at - Vector2(6, 6), Vector2(12, 12)), Color(0.95, 0.15, 0.10))
+
+
+func _arrow(at: Vector2, facing: Vector2, length: float) -> void:
+	var side := facing.orthogonal()
+	var tip := PackedVector2Array([at + facing * length, at - facing * length * 0.65 + side * length * 0.65,
+		at - facing * length * 0.65 - side * length * 0.65])
+	draw_colored_polygon(tip, Color(1.0, 0.95, 0.20))
+	tip.append(tip[0])
+	draw_polyline(tip, Color.BLACK, 2.0, true)
 
 
 ## Round radar that turns with the camera; the letter shows where north is.
 func _radar(centre: Vector2, radius: float) -> void:
-	const SCALE := 1.55  # pixels per metre
+	var zoom := 2.3 * _ui()  # pixels per metre
 	var disc := PackedVector2Array()
-	for k in 32:
-		disc.append(centre + Vector2.from_angle(TAU * k / 32.0) * radius)
-	draw_colored_polygon(disc, Color(0.20, 0.22, 0.16, 0.82))
-	var shapes := []
-	for r in roads:
-		shapes.append([r, Color(0.55, 0.55, 0.55)])
-	if not court.is_empty():
-		shapes.append([court, Color(0.42, 0.44, 0.48)])
-	for r in blocks:
-		shapes.append([r, Color(0.86, 0.80, 0.66)])
-	for shape in shapes:
-		var r: Array = shape[0]
-		var poly := PackedVector2Array()
-		for p in [Vector2(r[0], r[2]), Vector2(r[1], r[2]), Vector2(r[1], r[3]), Vector2(r[0], r[3])]:
-			poly.append(centre + ((p - _player_at) * SCALE).rotated(_camera_yaw))
-		for piece in Geometry2D.intersect_polygons(poly, disc):
-			if piece.size() >= 3 and not Geometry2D.triangulate_polygon(piece).is_empty():
-				draw_colored_polygon(piece, shape[1])
-	var facing := Vector2(-sin(_player_heading), -cos(_player_heading)).rotated(_camera_yaw)
-	var side := facing.orthogonal()
-	draw_colored_polygon(PackedVector2Array([centre + facing * 11.0, centre - facing * 7.0 + side * 7.0,
-		centre - facing * 7.0 - side * 7.0]), Color(1.0, 0.95, 0.35))
-	draw_arc(centre, radius, 0.0, TAU, 48, Color(0.05, 0.05, 0.05, 0.95), 6.0, true)
+	for k in 40:
+		disc.append(centre + Vector2.from_angle(TAU * k / 40.0) * radius)
+	draw_colored_polygon(disc, Color(0.13, 0.17, 0.12, 0.92))
+	_shapes(func(p: Vector2) -> Vector2: return centre + ((p - _player_at) * zoom).rotated(_camera_yaw), disc)
+	for place in places:
+		if str(place[0]).begins_with("בניין"):
+			var at := centre + ((Vector2(place[1], place[2]) - _player_at) * zoom).rotated(_camera_yaw)
+			if at.distance_to(centre) < radius - 22.0:
+				_centered(str(place[0]).trim_prefix("בניין "), at + Vector2(0, 8), int(22 * _ui()), Color(0.1, 0.1, 0.12))
+	_arrow(centre, Vector2(-sin(_player_heading), -cos(_player_heading)).rotated(_camera_yaw), 14.0 * _ui())
+	draw_arc(centre, radius, 0.0, TAU, 56, Color(0.95, 0.86, 0.45), 4.0, true)
+	draw_arc(centre, radius + 4.0, 0.0, TAU, 56, Color(0.05, 0.05, 0.05, 0.95), 4.0, true)
 	# North is between +X (north-west) and +Z (north-east).
 	var north := centre + Vector2(1, 1).normalized().rotated(_camera_yaw) * radius
-	draw_circle(north, 13.0, Color(0.05, 0.05, 0.05, 0.95))
-	_centered("צ", north + Vector2(0, 7), 20)
+	draw_circle(north, 17.0, Color(0.05, 0.05, 0.05, 0.95))
+	_centered("צ", north + Vector2(0, 9), 26)
+
+
+## The whole campus, turned so the front street (north-east) is at the bottom.
+func _full_map() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.72))
+	var world := Rect2(-106.0, -40.0, 180.0, 84.0)
+	var zoom := minf(size.x * 0.92 / world.size.x, size.y * 0.80 / world.size.y)
+	var origin := size * 0.5 - world.get_center() * zoom
+	var to_screen := func(p: Vector2) -> Vector2: return origin + p * zoom
+	var frame := PackedVector2Array()
+	for p in [world.position, Vector2(world.end.x, world.position.y), world.end, Vector2(world.position.x, world.end.y)]:
+		frame.append(to_screen.call(p))
+	draw_colored_polygon(frame, Color(0.16, 0.20, 0.14))
+	_shapes(to_screen, frame)
+	var font := int(clampf(zoom * 2.4, 15.0, 30.0))
+	for place in places:
+		_centered(place[0], to_screen.call(Vector2(place[1], place[2])), font, Color(1.0, 0.95, 0.75))
+	_arrow(to_screen.call(_player_at), Vector2(-sin(_player_heading), -cos(_player_heading)), 15.0)
+	var floor_name: String = ["קומת קרקע", "קומה א׳ / מרפסת", "קומה ב׳", "קומה ג׳"][clampi(roundi(_player_height / 3.4), 0, 3)]
+	_centered("מפת הקמפוס  ·  %s  ·  נגיעה לסגירה" % floor_name, Vector2(size.x * 0.5, 62.0), 28)
 
 
 func _right(text: String, at: Vector2, font_size: int, color := Color.WHITE) -> void:
@@ -199,9 +280,10 @@ func _right(text: String, at: Vector2, font_size: int, color := Color.WHITE) -> 
 
 
 func _button(center: Vector2, label: String, down: bool) -> void:
-	draw_circle(center, BUTTON_RADIUS, Color(0.95, 0.6, 0.2, 0.65 if down else 0.35))
-	draw_arc(center, BUTTON_RADIUS, 0.0, TAU, 48, Color(1, 1, 1, 0.6), 3.0, true)
-	_centered(label, center + Vector2(0, 10), 28)
+	var radius := BUTTON_RADIUS * _ui()
+	draw_circle(center, radius, Color(0.95, 0.6, 0.2, 0.75 if down else 0.48))
+	draw_arc(center, radius, 0.0, TAU, 48, Color(1, 1, 1, 0.8), 4.0, true)
+	_centered(label, center + Vector2(0, 13 * _ui()), int(38 * _ui()))
 
 
 func _centered(text: String, at: Vector2, font_size: int, color := Color.WHITE) -> void:

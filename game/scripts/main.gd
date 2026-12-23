@@ -8,6 +8,7 @@ const Car := preload("res://scripts/car.gd")
 const CameraRig := preload("res://scripts/camera_rig.gd")
 const TouchControls := preload("res://scripts/touch_controls.gd")
 const MapBuilder := preload("res://scripts/map_builder.gd")
+const Students := preload("res://scripts/students.gd")
 
 ## Written by tools/osm_to_map.py. Without it the hand-built ORT campus is used.
 const MAP_PATH := "res://map/area.json"
@@ -18,6 +19,7 @@ var camera_rig: Node3D
 var controls: Control
 var driving := false
 var on_map := false
+var students: Node3D
 
 
 func _ready() -> void:
@@ -29,6 +31,10 @@ func _ready() -> void:
 		world.build_map(JSON.parse_string(FileAccess.get_file_as_string(MAP_PATH)))
 	else:
 		world.build()
+		students = Students.new()
+		students.name = "Students"
+		add_child(students)
+		students.build()
 
 	player = Player.new()
 	player.name = "Player"
@@ -56,6 +62,8 @@ func _ready() -> void:
 		controls.blocks = world.map_blocks
 		controls.roads = world.map_roads
 		controls.court = world.map_court
+		controls.fences = world.map_fences
+		controls.places = world.map_places
 	layer.add_child(controls)
 	controls.action_pressed.connect(toggle_car)
 	controls.look_dragged.connect(camera_rig.add_look)
@@ -127,3 +135,6 @@ func _physics_process(delta: float) -> void:
 	var body: Node3D = car if driving else player
 	controls.set_view(body.global_position, body.rotation.y, camera_rig.yaw)
 	controls.set_state(driving, can_enter_car())
+	if students:
+		controls.set_others(students.positions(), Vector2(car.global_position.x, car.global_position.z),
+			player.global_position.y)

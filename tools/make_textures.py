@@ -204,6 +204,20 @@ def dry_ground():
     save("dry_ground", arr(im))
 
 
+def terrazzo():
+    """The speckled floor tile of Israeli schools."""
+    w = h = 256
+    img = solid(w, h, [178, 170, 156])
+    img = shade(img, fbm(w, h, 70), 0.14)
+    for color, density in (([226, 220, 206], 0.10), ([112, 100, 90], 0.08), ([150, 96, 74], 0.03)):
+        chips = noise(w, h, 3.2)
+        img = tint(img, color, (chips > np.quantile(chips, 1 - density)) * 0.85)
+    for k in (0, 64, 128, 192):  # 30 cm tiles
+        img[:, k:k + 2] *= 0.72
+        img[k:k + 2, :] *= 0.72
+    save("terrazzo", grain(img, 3))
+
+
 # ------------------------------------------------------------------ plants
 
 def leaf_shape(d, x, y, angle, length, width, color):
@@ -304,5 +318,6 @@ if __name__ == "__main__":
     chain_link()
     clouds()
     blob()
+    terrazzo()
     total = sum(os.path.getsize(os.path.join(OUT, f)) for f in os.listdir(OUT) if f.endswith(".png"))
     print("%d kB of PNG" % (total // 1024))
