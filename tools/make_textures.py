@@ -79,8 +79,8 @@ def ribbon_window():
     for i in range(n):
         x0 = i * pw
         d.rectangle([x0 + 6, 8, x0 + pw - 7, h - 10], fill=(84, 92, 96))
-        top = np.array([150, 184, 205])
-        bottom = np.array([42, 58, 70])
+        top = np.array([108, 138, 160])
+        bottom = np.array([22, 30, 40])
         kind = rng.integers(0, 6)
         for y in range(12, h - 14):
             t = (y - 12) / (h - 26)
@@ -230,6 +230,41 @@ def turf():
     save("turf", grain(img, 7))
 
 
+def cloth():
+    """Folds and weave, multiplied over every person's clothes and skin."""
+    w = h = 256
+    img = solid(w, h, [236, 236, 236])
+    img = shade(img, noise(w, h, 40, 90), 0.20)
+    img = shade(img, noise(w, h, 3), 0.10)
+    save("cloth", grain(img, 3))
+
+
+def bougain():
+    """The leaf card recoloured: bougainvillea in flower."""
+    a = arr(Image.open(os.path.join(OUT, "leaves_card.png")).convert("RGBA"))
+    bloom = noise(256, 256, 14) > 0.42
+    g = a[..., 1:2]
+    pink = np.dstack([g[..., 0] * 1.55, g[..., 0] * 0.22, g[..., 0] * 0.78])
+    rgb = np.where(bloom[..., None], pink, a[..., :3])
+    save("bougain", rgb, a[..., 3])
+
+
+def tuft():
+    """A clump of dry grass for the edges of paths and open ground."""
+    w, h = 256, 128
+    im = Image.new("RGBA", (w * 2, h * 2), (120, 122, 60, 0))
+    d = ImageDraw.Draw(im)
+    for i in range(150):
+        x = w + rng.standard_normal() * w * 0.32
+        top = h * 2 - rng.uniform(70, 240) * np.exp(-((x - w) / (w * 0.9)) ** 2)
+        lean = rng.standard_normal() * 46
+        g = int(rng.integers(108, 170))
+        d.line([x, h * 2, x + lean * 0.4, (h * 2 + top) / 2, x + lean, top],
+               fill=(g, int(g * 0.93), int(g * 0.46), 255), width=int(rng.integers(3, 6)))
+    a = arr(im.resize((w, h), Image.LANCZOS))
+    save("tuft", a[..., :3], a[..., 3])
+
+
 def leaf_shape(d, x, y, angle, length, width, color):
     c, s = np.cos(angle), np.sin(angle)
     pts = [(0, 0), (length * 0.4, width / 2), (length, 0), (length * 0.4, -width / 2)]
@@ -330,5 +365,8 @@ if __name__ == "__main__":
     blob()
     terrazzo()
     turf()
+    cloth()
+    bougain()
+    tuft()
     total = sum(os.path.getsize(os.path.join(OUT, f)) for f in os.listdir(OUT) if f.endswith(".png"))
     print("%d kB of PNG" % (total // 1024))

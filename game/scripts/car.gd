@@ -113,18 +113,12 @@ func _build_bike(mats: Dictionary) -> void:
 	var scooter: bool = spec.kind == "scooter"
 	var rider := Character.make({"bag": Color(0.48, 0.06, 0.07)})
 	_rider = rider.root
-	var seat := Vector2(0.78, 0.38) if scooter else Vector2(0.93, 0.30)  # height, z
-	_rider.position = Vector3(0, seat.x - 0.86, seat.y - 0.05)
-	var hip := Transform3D(Basis(), Vector3(0, 0.9, 0))
-	var lean := hip * Transform3D(Basis(Vector3.RIGHT, -0.25), Vector3.ZERO) * hip.affine_inverse()
-	(_rider.get_child(0) as Node3D).transform = lean
-	for i in 2:
-		var side := -1.0 if i == 0 else 1.0
-		var leg: Node3D = rider.legs[i]
-		leg.rotation = Vector3(1.02 if scooter else 0.88, 0, 0.14 * side)
-		var arm: Node3D = rider.arms[i]
-		arm.position = lean * arm.position
-		arm.rotation = Vector3(1.12 if scooter else 0.95, 0, 0.04 * side)
+	var seat := Vector2(0.80, 0.36) if scooter else Vector2(0.93, 0.28)  # height, z
+	_rider.position = Vector3(0, seat.x - 0.84, seat.y - 0.03)
+	if scooter:
+		Character.sit(rider, 1.45, 1.35, 0.55, 0.75, 0.16)
+	else:
+		Character.sit(rider, 1.22, 1.20, 0.60, 0.70, 0.30)
 	_rider.visible = false
 	_visual.add_child(_rider)
 

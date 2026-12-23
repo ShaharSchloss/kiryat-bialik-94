@@ -3,6 +3,7 @@ extends RefCounted
 ## types without badges or logos. Forward is -Z. Parts are keyed by material.
 
 const Geo := preload("res://scripts/geo.gd")
+const CarMesh := preload("res://scripts/car_mesh.gd")
 
 
 static func _tool(parts: Dictionary, key: String) -> SurfaceTool:
@@ -19,6 +20,16 @@ static func _box(parts: Dictionary, key: String, size: Vector3, pos: Vector3, ti
 	var mesh := BoxMesh.new()
 	mesh.size = size
 	_put(parts, key, mesh, Transform3D(Basis(Vector3.RIGHT, tilt), pos))
+
+
+## A moulded panel: a side profile of (z, y) points, rounded across.
+static func _shell(parts: Dictionary, key: String, profile: Array, half_bottom: float, half_top: float) -> void:
+	var low := 100.0
+	var high := -100.0
+	for q in profile:
+		low = minf(low, q.y)
+		high = maxf(high, q.y)
+	CarMesh._extrude(_tool(parts, key), profile, low, high, half_bottom + 0.05, half_top + 0.05)
 
 
 static func _tube(parts: Dictionary, key: String, a: Vector3, b: Vector3, radius: float) -> void:
@@ -90,8 +101,9 @@ static func enduro(paint: String, accent: String, square_lamp: bool, with_wheels
 	_box(p, "car_trim", Vector3(0.22, 0.24, 0.30), Vector3(0, 0.45, -0.02))  # engine
 	for k in 4:
 		_box(p, "car_chrome", Vector3(0.24, 0.018, 0.20), Vector3(0, 0.50 + k * 0.045, -0.06))
-	_box(p, paint, Vector3(0.28, 0.22, 0.38), Vector3(0, 0.83, -0.16), -0.12)  # tank
-	_box(p, accent, Vector3(0.29, 0.06, 0.30), Vector3(0, 0.86, -0.16), -0.12)
+	_shell(p, paint, [Vector2(-0.38, 0.80), Vector2(-0.33, 0.95), Vector2(-0.18, 0.98), Vector2(0.02, 0.90),
+		Vector2(0.06, 0.78), Vector2(-0.22, 0.70)], 0.11, 0.09)  # tank
+	_box(p, accent, Vector3(0.30, 0.05, 0.28), Vector3(0, 0.85, -0.17), -0.20)
 	_box(p, "car_trim", Vector3(0.21, 0.10, 0.64), Vector3(0, 0.87, 0.34), 0.03)  # seat
 	_box(p, paint, Vector3(0.27, 0.19, 0.30), Vector3(0, 0.69, 0.30), 0.2)  # side panels
 	_box(p, accent, Vector3(0.28, 0.05, 0.22), Vector3(0, 0.68, 0.30), 0.2)
@@ -119,11 +131,15 @@ static func scooter(paint: String, rugged: bool, with_wheels := true) -> Diction
 		for info in wheels(true, rugged):
 			_wheel(p, info[0], info[1], info[2])
 	_box(p, "car_trim", Vector3(wide + 0.06, 0.08, 0.52), Vector3(0, 0.30, -0.08))  # floor
-	_box(p, paint, Vector3(wide, 0.66, 0.09), Vector3(0, 0.66, -0.40), 0.24)  # leg shield
-	_box(p, paint, Vector3(wide * 0.7, 0.16, 0.30), Vector3(0, 0.51, -0.62))  # front guard
-	_box(p, paint, Vector3(wide, 0.30, 0.66), Vector3(0, 0.52, 0.48))  # rear body
-	_box(p, paint, Vector3(wide * 0.82, 0.14, 0.34), Vector3(0, 0.66, 0.76), -0.25)
-	_box(p, "car_trim", Vector3(wide * 0.75, 0.10, 0.66), Vector3(0, 0.73, 0.40))  # seat
+	_shell(p, paint, [Vector2(-0.56, 0.34), Vector2(-0.52, 0.62), Vector2(-0.38, 0.98), Vector2(-0.30, 0.96),
+		Vector2(-0.33, 0.62), Vector2(-0.36, 0.34)], wide * 0.46, wide * 0.36)  # leg shield
+	_shell(p, paint, [Vector2(-0.80, 0.44), Vector2(-0.74, 0.55), Vector2(-0.62, 0.60), Vector2(-0.48, 0.55),
+		Vector2(-0.46, 0.46), Vector2(-0.62, 0.51)], wide * 0.30, wide * 0.24)  # front guard
+	_shell(p, paint, [Vector2(0.14, 0.36), Vector2(0.20, 0.64), Vector2(0.34, 0.72), Vector2(0.72, 0.73),
+		Vector2(0.92, 0.66), Vector2(0.88, 0.54), Vector2(0.66, 0.50), Vector2(0.52, 0.36)],
+		wide * 0.46, wide * 0.34)  # rear body
+	_shell(p, "car_trim", [Vector2(0.10, 0.70), Vector2(0.14, 0.77), Vector2(0.30, 0.80), Vector2(0.70, 0.79),
+		Vector2(0.76, 0.72)], wide * 0.34, wide * 0.30)  # seat
 	_box(p, "car_trim", Vector3(wide + 0.02, 0.07, 0.66), Vector3(0, 0.38, 0.48))
 	_tube(p, "car_chrome", Vector3(0, 0.55, -0.55), Vector3(0, 1.02, -0.36), 0.03)
 	_box(p, paint, Vector3(0.26, 0.18, 0.16), Vector3(0, 1.02, -0.36))  # headset

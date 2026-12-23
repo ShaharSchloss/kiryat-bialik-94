@@ -59,6 +59,7 @@ func _ready() -> void:
 
 	var layer := CanvasLayer.new()
 	add_child(layer)
+	layer.add_child(_vignette())
 	controls = TouchControls.new()
 	controls.name = "Controls"
 	controls.on_map = on_map
@@ -75,6 +76,26 @@ func _ready() -> void:
 
 	get_viewport().size_changed.connect(_apply_render_scale)
 	_apply_render_scale()
+
+
+func _vignette() -> TextureRect:
+	var fade := Gradient.new()
+	fade.offsets = PackedFloat32Array([0.0, 0.62, 1.0])
+	fade.colors = PackedColorArray([Color(0.10, 0.04, 0.06, 0.0), Color(0.10, 0.04, 0.06, 0.0),
+		Color(0.10, 0.04, 0.06, 0.40)])
+	var texture := GradientTexture2D.new()
+	texture.gradient = fade
+	texture.fill = GradientTexture2D.FILL_RADIAL
+	texture.fill_from = Vector2(0.5, 0.5)
+	texture.fill_to = Vector2(1.12, 0.5)
+	texture.width = 256
+	texture.height = 256
+	var rect := TextureRect.new()
+	rect.texture = texture
+	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return rect
 
 
 ## Phones report very high pixel densities; render 3D at a lower resolution there.

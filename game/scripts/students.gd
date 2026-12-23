@@ -45,6 +45,7 @@ func _spawn(look: Dictionary, at: Vector3) -> Dictionary:
 	blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	blob.visibility_range_end = 25.0
 	root.add_child(blob)
+	Character.swing(person, 0.0, 0.0)
 	add_child(root)
 	_people.append(person)
 	return person
@@ -157,6 +158,7 @@ func positions() -> PackedVector2Array:
 
 func _physics_process(delta: float) -> void:
 	_time += delta
+	var eye := get_viewport().get_camera_3d()
 	for w in _walkers:
 		var root: Node3D = w.person.root
 		if w.wait > 0.0:
@@ -175,7 +177,9 @@ func _physics_process(delta: float) -> void:
 		root.position += to.normalized() * step
 		root.rotation.y = lerp_angle(root.rotation.y, atan2(-to.x, -to.z), 8.0 * delta)
 		w.phase += step * 3.6
-		Character.swing(w.person, w.phase, 0.9 if w.get("run", false) else 0.5)
+		# Far-off walkers glide: posing them would not be seen.
+		if eye == null or eye.global_position.distance_squared_to(root.position) < 3600.0:
+			Character.swing(w.person, w.phase, 0.9 if w.get("run", false) else 0.5)
 	if _ball:
 		var t := fmod(_time * 0.7, 2.0)
 		var u := t if t < 1.0 else 2.0 - t

@@ -56,6 +56,8 @@ var map_ovals := []
 var map_vehicles: Array = []
 
 var _tools := {}
+## Materials that take the ground shading map.
+var _surfaces: Array[ShaderMaterial] = []
 ## Non-empty while building an interior: its meshes are only drawn from nearby.
 var _zone := ""
 var _colliders := {}
@@ -84,23 +86,25 @@ func build() -> void:
 	_two_wheelers()
 	_parked_cars()
 	_surroundings()
+	_dressing()
 	_commit()
+	_bake_ground_shade()
 	_bounds_walls()
 
 
 # ---------------------------------------------------------------- materials
 
-func _image(file: String, tile_m: float, rough := 0.92) -> StandardMaterial3D:
-	var m := _textured(load("res://textures/%s.png" % file), tile_m, rough)
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	return m
-
-
-func _wall(file: String, tile_m: float) -> ShaderMaterial:
+## A world-mapped surface; see shaders/world.gdshader.
+func _image(file: String, tile_m: float, rough := 0.95, tint := Color.WHITE, grime := 0.6) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	m.shader = load("res://shaders/wall.gdshader")
+	m.shader = load("res://shaders/world.gdshader")
 	m.set_shader_parameter("albedo_tex", load("res://textures/%s.png" % file))
+	m.set_shader_parameter("macro_tex", load("res://textures/clouds.png"))
 	m.set_shader_parameter("tile", tile_m)
+	m.set_shader_parameter("rough", rough)
+	m.set_shader_parameter("tint", tint)
+	m.set_shader_parameter("grime", grime)
+	_surfaces.append(m)
 	return m
 
 
@@ -122,18 +126,19 @@ func _decal(file: String, rough: float, metal := 0.0) -> StandardMaterial3D:
 
 
 func _campus_materials() -> void:
-	_mats["cream"] = _wall("wall_white", 7.0)
-	_mats["cream_dark"] = _wall("wall_tan", 6.0)
-	_mats["concrete"] = _image("concrete", 2.4)
-	_mats["asphalt"] = _image("asphalt", 6.0, 0.85)
-	_mats["pavers"] = _image("sidewalk", 2.0)
-	_mats["herring"] = _image("herringbone", 3.2)
-	_mats["soil"] = _image("dry_ground", 8.0)
-	_mats["leaves"] = _image("hedge", 1.3)
-	_mats["leaves"].albedo_color = Color(0.62, 0.66, 0.58)
-	_mats["trunk"] = _image("bark", 0.9)
+	_mats["cream"] = _image("wall_white", 7.0, 0.95, Color(0.90, 0.86, 0.80), 0.9)
+	_mats["cream_dark"] = _image("wall_tan", 6.0, 0.95, Color(0.92, 0.88, 0.82), 0.9)
+	_mats["concrete"] = _image("concrete", 2.4, 0.95, Color(0.86, 0.83, 0.78), 0.9)
+	_mats["asphalt"] = _image("asphalt", 6.0, 0.9, Color(0.92, 0.90, 0.90), 0.8)
+	_mats["pavers"] = _image("sidewalk", 2.0, 0.95, Color(0.80, 0.77, 0.74), 0.8)
+	_mats["herring"] = _image("herringbone", 3.2, 0.95, Color(0.80, 0.78, 0.78), 0.9)
+	_mats["soil"] = _image("dry_ground", 8.0, 1.0, Color(0.88, 0.85, 0.80), 1.0)
+	_mats["leaves"] = _image("hedge", 1.3, 1.0, Color(0.58, 0.62, 0.52), 0.5)
+	_mats["trunk"] = _image("bark", 0.9, 1.0, Color.WHITE, 0.3)
 	_mats["leaf_card"] = _foliage("leaves_card")
 	_mats["frond"] = _foliage("palm_frond")
+	_mats["bougain"] = _foliage("bougain")
+	_mats["tuft"] = _foliage("tuft")
 	_mats["ribbon"] = _decal("ribbon_window", 0.18, 0.35)
 	_mats["house"] = _decal("house_facade", 0.9)
 	var chain := _decal("chain_link", 0.5, 0.6)
@@ -149,28 +154,24 @@ func _campus_materials() -> void:
 	_mats["frame"] = _flat(Color(0.88, 0.87, 0.82), 0.6)
 	_mats["teal"] = _flat(Color(0.09, 0.40, 0.42), 0.45, 0.4)
 	_mats["fence"] = _flat(Color(0.46, 0.48, 0.50), 0.4, 0.7)
-	_mats["wood"] = _image("bark", 0.6)
-	_mats["wood"].albedo_color = Color(1.0, 0.72, 0.55)
+	_mats["wood"] = _image("bark", 0.6, 0.9, Color(1.0, 0.72, 0.55), 0.3)
 	_mats["awning"] = _flat(Color(0.16, 0.34, 0.62), 0.7)
 	_mats["flower"] = _flat(Color(0.82, 0.12, 0.42), 0.9)
 	_mats["terracotta"] = _flat(Color(0.58, 0.28, 0.16), 0.9)
-	_mats["grass"] = _image("hedge", 2.6)
-	_mats["grass"].albedo_color = Color(0.7, 0.72, 0.6)
+	_mats["grass"] = _image("turf", 2.6, 1.0, Color(0.9, 0.9, 0.8))
 	_mats["sign_dark"] = _flat(Color(0.05, 0.05, 0.07), 0.6)
 	_mats["flag_blue"] = _flat(Color(0.04, 0.16, 0.60), 0.8)
 	_mats["panel"] = _flat(Color(0.08, 0.10, 0.18), 0.12, 0.7)
 	_mats["cable"] = _flat(Color(0.07, 0.07, 0.08), 0.8)
 	_mats.merge(CarMesh.materials())
-	_mats["terrazzo"] = _image("terrazzo", 1.2, 0.5)
-	_mats["terrazzo"].emission_enabled = true
-	_mats["terrazzo"].emission = Color(0.10, 0.09, 0.08)
+	_mats["terrazzo"] = _image("terrazzo", 1.2, 0.6, Color(0.92, 0.90, 0.86), 0.5)
+	_mats["terrazzo"].set_shader_parameter("glow", Color(0.40, 0.38, 0.34))
 	# Indoors the sun is blocked, so the paint gets a little light of its own.
 	_mats["board"] = _flat(Color(0.08, 0.24, 0.17), 0.8)
 	_mats["board"].emission_enabled = true
 	_mats["board"].emission = Color(0.02, 0.07, 0.05)
-	_mats["pitch"] = _image("turf", 11.0)
-	_mats["track"] = _image("asphalt", 4.0, 0.9)
-	_mats["track"].albedo_color = Color(1.0, 0.86, 0.76)
+	_mats["pitch"] = _image("turf", 11.0, 1.0, Color(0.92, 0.90, 0.80), 1.0)
+	_mats["track"] = _image("asphalt", 4.0, 0.95, Color(0.95, 0.82, 0.72))
 	_mats["bench_red"] = _flat(Color(0.88, 0.03, 0.02), 0.5)
 	_mats["bench_red"].emission_enabled = true
 	_mats["bench_red"].emission = Color(0.20, 0.0, 0.0)
@@ -181,7 +182,7 @@ func _campus_materials() -> void:
 			["club_wood", Color(0.52, 0.33, 0.16)], ["tv_screen", Color(0.34, 0.56, 0.78)]]:
 		var m := _flat(entry[1], 0.9)
 		m.emission_enabled = true
-		m.emission = (entry[1] as Color) * 0.28
+		m.emission = (entry[1] as Color) * 0.46
 		_mats[entry[0]] = m
 
 
@@ -196,20 +197,28 @@ func _daylight() -> void:
 			sky_mat.set_shader_parameter("clouds", load("res://textures/clouds.png"))
 			env.sky.sky_material = sky_mat
 			env.sky.radiance_size = Sky.RADIANCE_SIZE_64
-			env.ambient_light_color = Color(0.56, 0.56, 0.72)
-			env.ambient_light_energy = 0.46
-			env.tonemap_exposure = 0.9
-			env.fog_light_color = Color(0.88, 0.70, 0.52)
-			env.fog_density = 0.0055
+			env.ambient_light_color = Color(0.52, 0.48, 0.68)
+			env.ambient_light_energy = 0.84
+			env.tonemap_exposure = 0.94
+			env.fog_light_color = Color(0.90, 0.58, 0.38)
+			env.fog_density = 0.0068
 			env.fog_sky_affect = 0.0
 			env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 			env.adjustment_enabled = true
-			env.adjustment_saturation = 1.18
-			env.adjustment_contrast = 1.08
+			env.adjustment_saturation = 0.98
+			env.adjustment_contrast = 1.05
+			# Violet shadows, orange light: the grade applied to the whole frame.
+			var grade := Gradient.new()
+			grade.offsets = PackedFloat32Array([0.0, 0.25, 0.5, 0.75, 1.0])
+			grade.colors = PackedColorArray([Color(0.040, 0.038, 0.058), Color(0.268, 0.248, 0.255),
+				Color(0.540, 0.492, 0.452), Color(0.805, 0.735, 0.640), Color(1.0, 0.955, 0.850)])
+			var ramp := GradientTexture1D.new()
+			ramp.gradient = grade
+			env.adjustment_color_correction = ramp
 		elif child is DirectionalLight3D:
-			child.rotation = Vector3(deg_to_rad(-36.0), deg_to_rad(38.0), 0)
-			child.light_color = Color(1.0, 0.83, 0.60)
-			child.light_energy = 0.95
+			child.rotation = Vector3(deg_to_rad(-29.0), deg_to_rad(38.0), 0)
+			child.light_color = Color(1.0, 0.76, 0.50)
+			child.light_energy = 1.12
 			# One shadow pass instead of two: far fewer draw calls on phones.
 			child.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 			child.directional_shadow_max_distance = 45.0
@@ -326,6 +335,64 @@ func _commit() -> void:
 
 # ---------------------------------------------------------------- ground
 
+## Darkening where things stand on the ground, painted once into a top-down map
+## from the solid shapes. It costs one texture read per pixel at run time.
+func _bake_ground_shade() -> void:
+	var area := Rect2(-200.0, -122.0, 276.0, 172.0)
+	var cell := 0.35
+	var w := int(area.size.x / cell)
+	var h := int(area.size.y / cell)
+	var map := PackedByteArray()
+	map.resize(w * h)
+	for layer in [1, FENCE_LAYER]:
+		if not _colliders.has(layer):
+			continue
+		for col in _colliders[layer].get_children():
+			var shape: Shape3D = col.shape
+			var xform: Transform3D = col.transform
+			var half := Vector3.ZERO
+			if shape is BoxShape3D:
+				half = (shape as BoxShape3D).size * 0.5
+			elif shape is CylinderShape3D:
+				var r := (shape as CylinderShape3D).radius
+				half = Vector3(r, (shape as CylinderShape3D).height * 0.5, r)
+			else:
+				continue
+			var top := xform.origin.y + half.y
+			if absf(xform.basis.y.y) < 0.99 or xform.origin.y - half.y > 0.6 or top < 0.3:
+				continue
+			var ax := Vector2(xform.basis.x.x, xform.basis.x.z)
+			var az := Vector2(xform.basis.z.x, xform.basis.z.z)
+			var reach := clampf(top * 0.6, 0.35, 1.7)
+			var strength := 0.95 if top > 2.0 else 0.75
+			if minf(half.x, half.z) < 0.16:
+				strength *= 0.6
+			var centre := Vector2(xform.origin.x, xform.origin.z)
+			var ex := absf(ax.x) * half.x + absf(az.x) * half.z + reach
+			var ez := absf(ax.y) * half.x + absf(az.y) * half.z + reach
+			var x0 := maxi(0, int((centre.x - ex - area.position.x) / cell))
+			var x1 := mini(w - 1, int((centre.x + ex - area.position.x) / cell))
+			var z0 := maxi(0, int((centre.y - ez - area.position.y) / cell))
+			var z1 := mini(h - 1, int((centre.y + ez - area.position.y) / cell))
+			for j in range(z0, z1 + 1):
+				var dz := area.position.y + (j + 0.5) * cell - centre.y
+				for i in range(x0, x1 + 1):
+					var dx := area.position.x + (i + 0.5) * cell - centre.x
+					var ox := maxf(absf(dx * ax.x + dz * ax.y) - half.x, 0.0)
+					var oz := maxf(absf(dx * az.x + dz * az.y) - half.z, 0.0)
+					var near := 1.0 - sqrt(ox * ox + oz * oz) / reach
+					if near <= 0.0:
+						continue
+					var value := int(255.0 * strength * near * near)
+					if value > map[j * w + i]:
+						map[j * w + i] = value
+	var image := Image.create_from_data(w, h, false, Image.FORMAT_R8, map)
+	var texture := ImageTexture.create_from_image(image)
+	for m in _surfaces:
+		m.set_shader_parameter("ao_tex", texture)
+		m.set_shader_parameter("ao_rect", Vector4(area.position.x, area.position.y, w * cell, h * cell))
+
+
 func _ground() -> void:
 	_span(-210, 90, -1.0, 0.0, -130, 70, "soil", 1)
 	# Courtyard, gate path and the passages inside the fences.
@@ -388,6 +455,16 @@ func _roof_edge(x0: float, x1: float, z0: float, z1: float, y: float) -> void:
 	_span(x0 - 0.2, x1 + 0.2, y, y + 0.25, z0 - 0.2, z1 + 0.2, "concrete")
 	for side in [[x0, x1, z0, z0 + 0.25], [x0, x1, z1 - 0.25, z1], [x0, x0 + 0.25, z0, z1], [x1 - 0.25, x1, z0, z1]]:
 		_span(side[0], side[1], y + 0.25, y + 1.0, side[2], side[3], "cream")
+	# Solar water heaters, aerials and a few vents.
+	var z := z0 + 3.0
+	while z < z1 - 3.0:
+		var x := lerpf(x0, x1, _rng.randf_range(0.2, 0.8))
+		_add_mesh_box(Vector3(1.9, 0.08, 1.4), Basis(Vector3.BACK, 0.62), Vector3(x, y + 0.95, z), "panel")
+		_b(Vector3(0.1, 0.9, 0.1), Vector3(x - 0.55, y + 0.65, z), "fence")
+		_add_mesh_box(Vector3(0.62, 0.62, 1.5), Basis(), Vector3(x - 0.95, y + 1.55, z), "frame")
+		_cyl(0.035, _rng.randf_range(1.8, 3.4), Vector3(lerpf(x0, x1, _rng.randf()), y + 1.9, z + 2.0), "cable", 0, -1.0, 5)
+		_b(Vector3(0.9, 0.5, 0.9), Vector3(lerpf(x0, x1, _rng.randf_range(0.15, 0.85)), y + 0.5, z + 3.5), "concrete")
+		z += 7.5
 
 
 ## Building 200, on the right of the courtyard: four walkable floors with a
@@ -856,6 +933,83 @@ func _terrace_building() -> void:
 		_cyl(0.32, 2.0, Vector3(tx, UPPER + 2.3, -23.0), "frame", 0, 0.05)
 
 
+# ---------------------------------------------------------------- dressing
+
+## A rounded shrub of leaf cards.
+func _bush(x: float, y: float, z: float, size: float, mat := "leaf_card", cards := 11) -> void:
+	var st := _tool(mat)
+	for i in cards:
+		var dir := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-0.35, 1), _rng.randf_range(-1, 1)).normalized()
+		var at := Vector3(x, y, z) + dir * size * _rng.randf_range(0.2, 0.65)
+		var normal := (dir + Vector3(0, 0.5, 0)).normalized()
+		var right := Vector3(_rng.randf_range(-1, 1), 0, _rng.randf_range(-1, 1)).normalized()
+		var up := right.cross(Vector3(_rng.randf_range(-0.5, 0.5), 1, _rng.randf_range(-0.5, 0.5)).normalized()).cross(right)
+		var span := size * _rng.randf_range(0.8, 1.25)
+		var a := at - right * span * 0.5 + up * span * 0.5
+		var b := at + right * span * 0.5 + up * span * 0.5
+		Geo.quad(st, [a, b, b - up * span, a - up * span], [normal, normal, normal, normal],
+			[Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)])
+
+
+## Clumps of dry grass scattered over a rectangle.
+func _weeds(x0: float, x1: float, z0: float, z1: float, count: int, y := 0.0) -> void:
+	var st := _tool("tuft")
+	for i in count:
+		var at := Vector3(_rng.randf_range(x0, x1), y, _rng.randf_range(z0, z1))
+		var tall := _rng.randf_range(0.18, 0.42)
+		var yaw := _rng.randf() * PI
+		for k in 2:
+			var right := Vector3(cos(yaw + k * PI * 0.5), 0, sin(yaw + k * PI * 0.5)) * tall
+			Geo.quad(st, [at - right + Vector3(0, tall, 0), at + right + Vector3(0, tall, 0), at + right, at - right],
+				[Vector3.UP, Vector3.UP, Vector3.UP, Vector3.UP],
+				[Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)])
+
+
+## A 1990s street lamp: concrete post, curved arm and a lantern over the road.
+func _lamp(x: float, z: float, toward: float) -> void:
+	_cyl(0.11, 6.2, Vector3(x, 3.1, z), "concrete", FENCE_LAYER, 0.07, 7)
+	_b(Vector3(0.09, 0.09, 1.3), Vector3(x, 6.15, z + toward * 0.6), "concrete")
+	_b(Vector3(0.34, 0.2, 0.7), Vector3(x, 6.08, z + toward * 1.4), "fence")
+	_b(Vector3(0.24, 0.07, 0.5), Vector3(x, 5.96, z + toward * 1.4), "car_lamp")
+
+
+## A green municipal bin.
+func _bin(x: float, z: float) -> void:
+	_cyl(0.24, 0.72, Vector3(x, 0.45, z), "teal", FENCE_LAYER, 0.3, 9)
+	_cyl(0.32, 0.07, Vector3(x, 0.84, z), "sign_dark", 0, -1.0, 9)
+
+
+func _dressing() -> void:
+	for x in [-156.0, -126.0, -96.0, -66.0, -34.0, -4.0, 14.0, 60.0]:
+		_lamp(x, 28.55, 1.0)
+	for spot in [[-17.2, 21.5], [12.6, 21.0], [-12.0, -14.9], [19.4, 21.4], [-10.0, 27.6], [36.8, 27.6]]:
+		_bin(spot[0], spot[1])
+	# Manhole covers and patched tar on the road.
+	for x in range(-150, 66, 23):
+		_cyl(0.42, 0.012, Vector3(x + 3.0, 0.022, 32.0 + (x % 3) * 0.9), "sign_dark", 0, -1.0, 12)
+		_shadow(x + 11.0, 35.4, 3.6, 1.8, 0.03)
+	# Shrubs along the fences and the foot of the walls.
+	var x := -60.0
+	while x < 66.0:
+		if (x < -23.5 or x > -15.5) and (x < 20.0 or x > 58.0):
+			_bush(x, 0.35, FENCE_Z - 0.55, _rng.randf_range(0.55, 0.85))
+		x += 2.6
+	for x0 in [-58.0, -45.0]:
+		for i in 6:
+			_bush(x0 + i * 0.9, 0.3, 19.6, 0.6)
+	# Weeds where nobody walks.
+	_weeds(-104.0, -30.0, 19.2, 24.4, 160, 0.01)
+	_weeds(-52.0, -48.0, -34.0, 18.0, 70)
+	_weeds(-71.0, -69.0, -34.0, 12.0, 40)
+	_weeds(64.0, 67.6, -34.0, 24.0, 60, 0.012)
+	_weeds(-103.0, -54.0, -116.0, -38.0, 500)
+	_weeds(-103.0, -54.0, 9.0, 18.0, 90)
+	_weeds(-190.0, -176.0, -114.0, 16.0, 260)
+	_weeds(-190.0, -108.0, 3.0, 18.0, 260)
+	_weeds(-196.0, 72.0, 40.0, 40.6, 140, 0.12)
+	_weeds(-60.0, 48.0, -36.2, -31.5, 200)
+
+
 # ---------------------------------------------------------------- courtyard
 
 func _palm(x: float, z: float, height: float) -> void:
@@ -966,9 +1120,7 @@ func _courtyard() -> void:
 	# Potted bougainvillea.
 	for pot in [[-9.0, -13.5], [1.5, -13.8], [8.6, -13.0], [-17.0, 9.0]]:
 		_cyl(0.3, 0.6, Vector3(pot[0], 0.3, pot[1]), "terracotta", FENCE_LAYER, 0.45)
-		for i in 5:
-			_ball(0.32, Vector3(pot[0] + _rng.randf_range(-0.35, 0.35), 0.95 + _rng.randf_range(-0.2, 0.35),
-				pot[1] + _rng.randf_range(-0.35, 0.35)), "flower")
+		_bush(pot[0], 1.0, pot[1], 0.62, "bougain", 16)
 
 
 ## A plain court, as it was before today's coloured surfaces, south-east of the
@@ -1172,6 +1324,19 @@ func _surroundings() -> void:
 			_add_mesh_box(Vector3(1.5, 0.08, 1.9), Basis(Vector3.RIGHT, -0.62), Vector3(hx, h + 0.85, 47.1), "panel")
 			_cyl(0.34, 1.5, Vector3(hx, h + 1.55, 48.1), "frame")
 		x += 21.0
+	# Flats behind the school and beyond HaGalil street.
+	for row in [[-136.0, -190.0, 0.0, 26.0, 15], [-20.0, 94.0, 1.0, 17.0, 5]]:
+		for n in int(row[4]):
+			var width := 14.0 + (n % 3) * 3.0
+			var h := FLOOR_H * (2 + (n * 7) % 3)
+			var along: bool = row[2] == 0.0
+			var centre := Vector3(row[1] + n * row[3], h * 0.5, row[0]) if along else Vector3(row[1], h * 0.5, -52.0 + n * row[3])
+			var size := Vector3(width, h, 8.0) if along else Vector3(8.0, h, width)
+			_b(size, centre, "cream_dark" if n % 3 == 0 else "cream")
+			var face := Vector3(0, 0, 4.03) if along else Vector3(-4.03, 0, 0)
+			_card("house", centre + face, Vector3(width, 0, 0) if along else Vector3(0, 0, width), Vector3(0, h, 0),
+				face.normalized(), Rect2(0, 0, width / 6.0, h / (FLOOR_H * 2.0)))
+			_b(Vector3(size.x + 0.4, 0.2, size.z + 0.4), centre + Vector3(0, h * 0.5 + 0.1, 0), "concrete")
 	for tx in [-160, -134, -108, -82]:
 		_broad_tree(tx, 43.1, 1.8)
 	for tx in [-55, -41, -22, -2, 19, 40, 55]:

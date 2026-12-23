@@ -32,7 +32,17 @@ static func materials() -> Dictionary:
 		"car_lamp": [Color(0.95, 0.93, 0.80), 0.15, 0.3], "car_tail": [Color(0.50, 0.02, 0.02), 0.2, 0.3],
 		"car_plate": [Color(0.93, 0.72, 0.05), 0.5, 0.0],
 	}
+	var glossy := {"car_red": 0.9, "car_white": 0.6, "car_blue": 0.9, "car_beige": 0.7, "car_green": 0.85,
+		"car_glass": 1.3, "car_chrome": 1.5}
+	var paint: Shader = load("res://shaders/paint.gdshader")
 	for key in colors:
+		if glossy.has(key):
+			var shiny := ShaderMaterial.new()
+			shiny.shader = paint
+			shiny.set_shader_parameter("color", colors[key][0])
+			shiny.set_shader_parameter("shine", glossy[key])
+			out[key] = shiny
+			continue
 		var m := StandardMaterial3D.new()
 		m.albedo_color = colors[key][0]
 		m.roughness = colors[key][1]
@@ -41,33 +51,64 @@ static func materials() -> Dictionary:
 	return out
 
 
+## Half width of a section at height y: tucked in at the sill and the shoulder,
+## so light rolls over the sides instead of breaking on a box edge.
+static func _half(y: float, bottom_y: float, top_y: float, half_bottom: float, half_top: float) -> float:
+	var t := clampf((y - bottom_y) / (top_y - bottom_y), 0.0, 1.0)
+	return lerpf(half_bottom, half_top, t) - 0.085 * pow(absf(t * 2.0 - 1.0), 2.5)
+
+
 static func _extrude(st: SurfaceTool, profile: Array, bottom_y: float, top_y: float,
 		half_bottom: float, half_top: float) -> void:
 	var poly := PackedVector2Array(profile)
-	var half := func(y: float) -> float:
-		return lerpf(half_bottom, half_top, clampf((y - bottom_y) / (top_y - bottom_y), 0.0, 1.0))
 	var area := 0.0
 	for i in poly.size():
 		area += poly[i].cross(poly[(i + 1) % poly.size()])
 	var turn := 1.0 if area > 0.0 else -1.0
-	var idx := Geometry2D.triangulate_polygon(poly)
-	for side in [-1.0, 1.0]:
-		var n := Vector3(side, 0, 0)
-		for i in range(0, idx.size(), 3):
-			var pts := []
-			for k in 3:
-				var q := poly[idx[i + k]]
-				pts.append(Vector3(side * half.call(q.y), q.y, q.x))
-			Geo.tri(st, pts, [n, n, n], [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
+	var half := func(y: float) -> float: return _half(y, bottom_y, top_y, half_bottom, half_top)
+	var side_normal := func(y: float, side: float) -> Vector3:
+		var slope: float = (half.call(y + 0.02) - half.call(y - 0.02)) / 0.04
+		return Vector3(side, -slope, 0).normalized()
+	# The sides, cut into horizontal bands that follow the curve.
+	var cuts := [bottom_y - 1.0]
+	for t in [0.14, 0.32, 0.52, 0.72, 0.88]:
+		cuts.append(lerpf(bottom_y, top_y, t))
+	cuts.append(top_y + 1.0)
+	for c in cuts.size() - 1:
+		var band := PackedVector2Array([Vector2(-10, cuts[c]), Vector2(10, cuts[c]),
+			Vector2(10, cuts[c + 1]), Vector2(-10, cuts[c + 1])])
+		for piece in Geometry2D.intersect_polygons(poly, band):
+			var idx := Geometry2D.triangulate_polygon(piece)
+			for side in [-1.0, 1.0]:
+				for i in range(0, idx.size(), 3):
+					var pts := []
+					var normals := []
+					for k in 3:
+						var q: Vector2 = piece[idx[i + k]]
+						pts.append(Vector3(side * half.call(q.y), q.y, q.x))
+						normals.append(side_normal.call(q.y, side))
+					Geo.tri(st, pts, normals, [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
+	# The skin across the car, following the outline; long steep edges are split
+	# at the same heights so the two meet without gaps.
 	for i in poly.size():
 		var a := poly[i]
 		var b := poly[(i + 1) % poly.size()]
 		var d := b - a
 		var n := Vector3(0, -d.x, d.y).normalized() * turn
-		var wa: float = half.call(a.y)
-		var wb: float = half.call(b.y)
-		Geo.quad(st, [Vector3(-wa, a.y, a.x), Vector3(wa, a.y, a.x), Vector3(wb, b.y, b.x), Vector3(-wb, b.y, b.x)],
-			[n, n, n, n], [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
+		var stops: Array = [0.0, 1.0]
+		if absf(d.y) > 0.001:
+			for c in range(1, cuts.size() - 1):
+				var t: float = (cuts[c] - a.y) / d.y
+				if t > 0.001 and t < 0.999:
+					stops.append(t)
+		stops.sort()
+		for k in stops.size() - 1:
+			var from := a + d * float(stops[k])
+			var to := a + d * float(stops[k + 1])
+			var wa: float = half.call(from.y)
+			var wb: float = half.call(to.y)
+			Geo.quad(st, [Vector3(-wa, from.y, from.x), Vector3(wa, from.y, from.x), Vector3(wb, to.y, to.x),
+				Vector3(-wb, to.y, to.x)], [n, n, n, n], [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
 
 
 static func _box(st: SurfaceTool, size: Vector3, pos: Vector3) -> void:
@@ -113,7 +154,7 @@ static func body(paint: String) -> Dictionary:
 	var t := {}
 	for key in [paint, "car_glass", "car_trim", "car_chrome", "car_lamp", "car_tail", "car_plate"]:
 		t[key] = Geo.tool()
-	_extrude(t[paint], BODY, 0.34, 0.99, 0.88, 0.85)
+	_extrude(t[paint], BODY, 0.34, 0.99, 0.92, 0.88)
 	_extrude(t["car_glass"], GLASS, 0.94, 1.45, 0.80, 0.68)
 	_extrude(t[paint], ROOF, 1.37, 1.49, 0.72, 0.66)
 	for x in [-0.77, 0.77]:
