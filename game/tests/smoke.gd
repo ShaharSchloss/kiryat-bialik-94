@@ -785,6 +785,8 @@ func _bumps_and_crashes() -> void:
 	_check("running into someone knocks them over", knocked)
 	var up: bool = await _until(func() -> bool: return not impacts.is_down(walker.index), 300)
 	_check("and they get up again", up and is_zero_approx(walker.person.root.rotation.x))
+	_check("with nothing said about it", not streets._bubbles.any(
+		func(b: Dictionary) -> bool: return b.over == walker.person.root))
 
 	var car: CharacterBody3D = main.car
 	car.repair()
@@ -809,6 +811,8 @@ func _bumps_and_crashes() -> void:
 	for i in 200:
 		await physics_frame
 	_check("the other car is shoved", (other.node.position as Vector3).distance_to(before) > 0.5)
+	_check("and its driver keeps quiet", not streets._bubbles.any(
+		func(b: Dictionary) -> bool: return b.over == other.node))
 	other.cruise = cruise
 	await _shot("57_crash")
 	await _until(func() -> bool: return absf(car.forward_speed()) < 1.0, 300)

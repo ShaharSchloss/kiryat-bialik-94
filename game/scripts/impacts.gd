@@ -1,14 +1,10 @@
 extends Node
-## Bumps and crashes. People who are knocked into stagger or fall, get up again
-## and say what they think of it; nobody is ever hurt. Cars that are struck slide
-## and spin, riders tumble off and climb back on, and parked vehicles give way.
+## Bumps and crashes. People who are knocked into stagger or fall and get up
+## again; nobody is ever hurt, and nobody says anything about it. Cars that are
+## struck slide and spin, riders tumble off and climb back on, and parked
+## vehicles give way.
 
 const Character := preload("res://scripts/character.gd")
-
-const NUDGED := ["אופס!", "היי, לאט!", "סליחה...", "נו, באמת!", "תסתכלו לאן אתם הולכים!"]
-const KNOCKED := ["איפה הבלמים?", "וואו, זה היה קרוב!", "ראיתם את זה?!", "אני בסדר, אני בסדר!", "זה לא מגרש מרוצים!"]
-const RIDER := ["האופנוע שלי!", "בסדר, קמתי.", "מי לימד אותך לנהוג?"]
-const DRIVER := ["מה נראה לך?!", "הפגוש שלי!", "יש פה רמזור?"]
 
 var students: Node3D
 var streets: Node3D
@@ -46,10 +42,6 @@ func _sound(name: String, at: Vector3, loud := 0.0) -> void:
 	speaker.play()
 
 
-func _pick(list: Array) -> String:
-	return list[_rng.randi() % list.size()]
-
-
 # ---------------------------------------------------------------- people
 
 ## `push` is the velocity of whatever ran into them.
@@ -59,7 +51,6 @@ func strike_person(index: int, push: Vector3, hard: bool) -> void:
 	var person: Dictionary = students.person(index)
 	if person.seated:
 		_bumped[index] = 2.0
-		streets.say(_pick(NUDGED), person.root, 1.7)
 		return
 	if students.is_talking(index):
 		students.hush()
@@ -120,7 +111,6 @@ func _people(delta: float) -> void:
 			person.down = false
 			_bumped[index] = 1.6
 			_down.erase(index)
-			streets.say(_pick(KNOCKED if state.fall else NUDGED), root, 2.0)
 
 
 ## Nothing solid there.
@@ -207,7 +197,6 @@ func _knock(mover: Dictionary, push: Vector3, from: Vector3) -> void:
 	var spin := clampf(arm.cross(push).y * 0.07, -3.0, 3.0)
 	streets.knock(mover, push * 0.6, spin)
 	streets.dent(mover, from, push.length())
-	streets.say(_pick(DRIVER), node, 2.3)
 	_sound("horn", node.position + Vector3(0, 1, 0), -3.0)
 
 
@@ -250,9 +239,6 @@ func _fallers(delta: float) -> void:
 		rider.position = next
 		var tip := clampf(t / 0.4, 0.0, 1.0) if t < 2.4 else 1.0 - clampf((t - 2.4) / 0.8, 0.0, 1.0)
 		rider.rotation.x = -tip * PI * 0.48
-		if t > 3.4 and not entry.get("said", false):
-			entry.said = true
-			streets.say(_pick(RIDER), rider, 2.0)
 		if t > 4.6:
 			# Back in the saddle.
 			remove_child(rider)
