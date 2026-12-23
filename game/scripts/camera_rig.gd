@@ -6,6 +6,11 @@ var pitch := deg_to_rad(-9.0)
 var _arm: SpringArm3D
 var _camera: Camera3D
 var _idle := 10.0
+## Chosen with a pinch or the mouse wheel: 1 is the usual distance.
+var zoom := 1.0
+
+const ZOOM_NEAR := 0.55
+const ZOOM_FAR := 2.0
 
 
 func _ready() -> void:
@@ -29,6 +34,10 @@ func add_look(relative: Vector2) -> void:
 	_idle = 0.0
 
 
+func zoom_by(factor: float) -> void:
+	zoom = clampf(zoom * factor, ZOOM_NEAR, ZOOM_FAR)
+
+
 func snap_to(target: Node3D, new_yaw: float) -> void:
 	yaw = new_yaw
 	global_position = target.global_position + Vector3(0, 1.6, 0)
@@ -40,9 +49,16 @@ func follow(target: Node3D, delta: float, is_car: bool) -> void:
 	_idle += delta
 	var size := get_viewport().get_visible_rect().size
 	_camera.keep_aspect = Camera3D.KEEP_WIDTH if size.y > size.x else Camera3D.KEEP_HEIGHT
-	_arm.spring_length = lerpf(_arm.spring_length, (5.0 if bike else 6.8) if is_car else 4.2, 4.0 * delta)
+	# A car is long: however close the player zooms, stay behind its tail.
+	var usual := (5.0 if bike else 6.8) if is_car else 4.2
+	var wanted := maxf(usual * zoom, 4.2 if is_car and not bike else 2.2)
+	_arm.spring_length = lerpf(_arm.spring_length, wanted, 6.0 * delta)
 	if is_car and _idle > 1.5 and absf(target.forward_speed()) > 1.0:
 		yaw = lerp_angle(yaw, target.rotation.y, 2.5 * delta)
 	var goal := target.global_position + Vector3(0, 1.9 if is_car else 1.6, 0)
 	global_position = global_position.lerp(goal, clampf(14.0 * delta, 0.0, 1.0))
 	rotation = Vector3(pitch, yaw, 0)
+	# Pressed against a wall the camera would sit inside the walker's head.
+	if not is_car:
+		var length := _arm.get_hit_length()
+		target.show_body(length <= 0.0 or length > 0.85)

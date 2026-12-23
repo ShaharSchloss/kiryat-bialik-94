@@ -81,6 +81,7 @@ func _ready() -> void:
 	layer.add_child(controls)
 	controls.action_pressed.connect(act)
 	controls.look_dragged.connect(camera_rig.add_look)
+	controls.zoomed.connect(camera_rig.zoom_by)
 
 	get_viewport().size_changed.connect(_apply_render_scale)
 	_apply_render_scale()

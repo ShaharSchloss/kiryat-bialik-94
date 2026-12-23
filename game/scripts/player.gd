@@ -32,6 +32,10 @@ func _ready() -> void:
 	add_child(_body)
 
 
+func show_body(on: bool) -> void:
+	_body.visible = on
+
+
 func set_enabled(on: bool) -> void:
 	visible = on
 	velocity = Vector3.ZERO

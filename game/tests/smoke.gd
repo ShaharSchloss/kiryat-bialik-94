@@ -357,6 +357,36 @@ func _run() -> void:
 	await _frames(20)
 	_check("walking away ends the talk", main.talk.speaker < 0 and main.talk.text.is_empty())
 
+	# Pinch zoom: two free fingers; the stick with a look finger must not zoom.
+	var rig: Node3D = main.camera_rig
+	_touch(5, Vector2(size.x * 0.55, size.y * 0.4), true)
+	_touch(6, Vector2(size.x * 0.70, size.y * 0.4), true)
+	_drag(6, Vector2(size.x * 0.88, size.y * 0.4), Vector2(size.x * 0.18, 0))
+	await _frames(5)
+	_check("pinching apart moves the camera closer (%.2f)" % rig.zoom, rig.zoom < 0.9)
+	_drag(6, Vector2(size.x * 0.58, size.y * 0.4), Vector2(-size.x * 0.30, 0))
+	await _frames(5)
+	_check("pinching together moves it away (%.2f)" % rig.zoom, rig.zoom > 1.2)
+	_touch(5, Vector2(size.x * 0.55, size.y * 0.4), false)
+	_touch(6, Vector2(size.x * 0.58, size.y * 0.4), false)
+	rig.zoom = 1.0
+	var stick: Vector2 = main.controls._stick_rest()
+	_touch(5, stick, true)
+	_touch(6, Vector2(size.x * 0.70, size.y * 0.4), true)
+	_drag(6, Vector2(size.x * 0.85, size.y * 0.4), Vector2(size.x * 0.15, 0))
+	_drag(5, stick + Vector2(0, -60), Vector2(0, -60))
+	await _frames(5)
+	_check("stick plus look finger does not zoom", is_equal_approx(rig.zoom, 1.0))
+	_touch(5, stick, false)
+	_touch(6, Vector2(size.x * 0.85, size.y * 0.4), false)
+	var wheel := InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	wheel.pressed = true
+	Input.parse_input_event(wheel)
+	await _frames(5)
+	_check("mouse wheel zooms", rig.zoom > 1.05)
+	rig.zoom = 1.0
+
 	# Overview from above, like the top-down photo.
 	var cam := Camera3D.new()
 	cam.fov = 55.0

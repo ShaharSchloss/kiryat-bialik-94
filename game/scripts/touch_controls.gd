@@ -5,6 +5,11 @@ extends Control
 
 signal action_pressed
 signal look_dragged(relative: Vector2)
+## Pinch or mouse wheel: above 1 moves the camera away, below 1 closer.
+signal zoomed(factor: float)
+
+## Two fingers landing this close together are a pinch, not stick and look.
+const PINCH_GRACE := 250
 
 const STICK_RADIUS := 132.0
 const BUTTON_RADIUS := 86.0
@@ -35,7 +40,12 @@ var _area_time := 6.0
 var _stick_finger := -1
 var _stick_origin := Vector2.ZERO
 var _stick_value := Vector2.ZERO
-var _look_finger := -1
+## Fingers that are neither on the stick nor on a button: one looks around,
+## two pinch.
+var _free := {}
+var _free_since := 0
+var _stick_since := 0
+var _stick_moved := false
 var _sprint_finger := -1
 var _driving := false
 var _near_car := false
@@ -124,30 +134,75 @@ func _input(event: InputEvent) -> void:
 				action_pressed.emit()
 			elif pos.distance_to(_sprint_center()) <= BUTTON_RADIUS * _ui() * 1.15:
 				_sprint_finger = event.index
-			elif pos.x < size.x * 0.45 and _stick_finger == -1:
-				_stick_finger = event.index
-				_stick_origin = pos
-				_stick_value = Vector2.ZERO
-			elif _look_finger == -1:
-				_look_finger = event.index
+			else:
+				_press_open(event.index, pos)
 		else:
 			_release(event.index)
 	elif event is InputEventScreenDrag:
 		var local: InputEventScreenDrag = make_input_local(event)
 		if event.index == _stick_finger:
 			_stick_value = ((local.position - _stick_origin) / (STICK_RADIUS * _ui())).limit_length(1.0)
-		elif event.index == _look_finger:
-			look_dragged.emit(local.relative)
+			if local.position.distance_to(_stick_origin) > 24.0:
+				_stick_moved = true
+		elif _free.has(event.index):
+			_drag_free(event.index, local.position, local.relative)
+	elif event is InputEventMouseButton and event.pressed \
+			and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		zoomed.emit(0.9 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.1)
+	elif event is InputEventMagnifyGesture:  # a trackpad pinch
+		zoomed.emit(1.0 / maxf(event.factor, 0.1))
 	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E:
 		action_pressed.emit()
+
+
+## Where the joystick is drawn when no finger is on it.
+func _stick_rest() -> Vector2:
+	var reach := STICK_RADIUS * _ui()
+	return Vector2(reach + 80.0, size.y - reach - 56.0)
+
+
+## A finger that hit no button. A finger on the left half steers, unless it
+## comes down together with a second one away from the joystick: that is a pinch.
+func _press_open(index: int, pos: Vector2) -> void:
+	var now := Time.get_ticks_msec()
+	var on_stick := pos.distance_to(_stick_rest()) <= STICK_RADIUS * _ui() * 1.15
+	var partner := _free.size() == 1 and now - _free_since <= PINCH_GRACE
+	if pos.x < size.x * 0.45 and _stick_finger == -1 and (on_stick or not partner):
+		_stick_finger = index
+		_stick_origin = pos
+		_stick_value = Vector2.ZERO
+		_stick_since = now
+		_stick_moved = false
+		return
+	if _free.is_empty() and _stick_finger != -1 and not _stick_moved and now - _stick_since <= PINCH_GRACE \
+			and _stick_origin.distance_to(_stick_rest()) > STICK_RADIUS * _ui() * 1.15:
+		_free[_stick_finger] = _stick_origin
+		_stick_finger = -1
+		_stick_value = Vector2.ZERO
+	if _free.size() < 2:
+		_free[index] = pos
+		_free_since = now
+
+
+func _drag_free(index: int, pos: Vector2, relative: Vector2) -> void:
+	if _free.size() < 2:
+		_free[index] = pos
+		look_dragged.emit(relative)
+		return
+	var fingers := _free.keys()
+	var before: float = (_free[fingers[0]] as Vector2).distance_to(_free[fingers[1]])
+	_free[index] = pos
+	var after: float = (_free[fingers[0]] as Vector2).distance_to(_free[fingers[1]])
+	if before > 20.0 and after > 20.0:
+		zoomed.emit(before / after)
 
 
 func _release(index: int) -> void:
 	if index == _stick_finger:
 		_stick_finger = -1
 		_stick_value = Vector2.ZERO
-	elif index == _look_finger:
-		_look_finger = -1
+	elif _free.has(index):
+		_free.erase(index)
 	elif index == _sprint_finger:
 		_sprint_finger = -1
 
@@ -155,7 +210,7 @@ func _release(index: int) -> void:
 func _notification(what: int) -> void:
 	# A backgrounded tab never delivers the finger-up events.
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
-		for index in [_stick_finger, _look_finger, _sprint_finger]:
+		for index in [_stick_finger, _sprint_finger] + _free.keys():
 			_release(index)
 
 
@@ -168,7 +223,7 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var reach := STICK_RADIUS * _ui()
-	var origin := _stick_origin if _stick_finger != -1 else Vector2(reach + 80.0, size.y - reach - 56.0)
+	var origin := _stick_origin if _stick_finger != -1 else _stick_rest()
 	draw_circle(origin, reach, Color(1, 1, 1, 0.12))
 	draw_arc(origin, reach, 0.0, TAU, 48, Color(1, 1, 1, 0.55), 4.0, true)
 	draw_circle(origin + _stick_value * reach, 58.0 * _ui(), Color(1, 1, 1, 0.42))
@@ -193,7 +248,7 @@ func _draw() -> void:
 	if size.y > size.x:
 		_centered("מומלץ לסובב את הטלפון לרוחב", Vector2(size.x * 0.5, RADAR_RADIUS * _ui() * 2.0 + 80.0), 40)
 	elif _help_time > 0.0:
-		_centered("אגודל שמאל: תנועה  ·  גרירה בצד ימין: מצלמה  ·  נגיעה ברדאר: מפה", Vector2(size.x * 0.5, 66.0), 22)
+		_centered("אגודל שמאל: תנועה  ·  גרירה בצד ימין: מצלמה  ·  שתי אצבעות: זום  ·  נגיעה ברדאר: מפה", Vector2(size.x * 0.5, 66.0), 22)
 	if not _speech.is_empty():
 		_bubble()
 	if _map_open:
