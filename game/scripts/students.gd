@@ -96,6 +96,33 @@ func _teacher_look(woman: bool, grey: Color, style: int, shirt: Color, top: int,
 		"bottom": bottom, "skirt": woman, "shoes": 0, "shoe": Color(0.16, 0.12, 0.10), "glasses": glasses, "bag": null}
 
 
+## A look for someone out in the streets: a young person, or with `grown` an adult.
+func make_look(grown := false, index := 0) -> Dictionary:
+	if not grown:
+		return _look()
+	var woman := index % 2 == 0
+	var hair: Color = _pick([Color(0.10, 0.07, 0.05), Color(0.22, 0.13, 0.07), Color(0.45, 0.44, 0.43), Color(0.36, 0.22, 0.10)])
+	var look := _teacher_look(woman, hair, _pick([2, 5, 8] if woman else [0, 1, 10]), _pick(SHIRTS), _pick([0, 1, 7, 2]), _rng.randf() < 0.3)
+	look.bag = _pick([null, null, null, Color(0.30, 0.18, 0.10)])
+	return look
+
+
+## Someone who is moved about by the streets (street_life.gd), not from here, and
+## who can be spoken to like anyone else.
+func add_passer(look: Dictionary) -> int:
+	var person := _spawn(look, Vector3.ZERO)
+	person.kind = "student" if look.get("height", 1.0) < 1.01 and look.get("face", 0) < 8 else "neighbour"
+	return _people.size() - 1
+
+
+func person(index: int) -> Dictionary:
+	return _people[index]
+
+
+func is_talking(index: int) -> bool:
+	return _talking == index
+
+
 func _spawn(look: Dictionary, at: Vector3) -> Dictionary:
 	var person := Character.make(look, true)
 	var root: Node3D = person.root

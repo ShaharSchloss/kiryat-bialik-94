@@ -959,6 +959,19 @@ static func jumpshot(parts: Dictionary) -> void:
 		_turn(skeleton, SHIN_L if left else SHIN_R, -0.45)
 
 
+## Turning the pedals, seated on a bicycle.
+static func pedal(parts: Dictionary, phase: float) -> void:
+	var skeleton: Skeleton3D = parts.skeleton
+	for side in [-1.0, 1.0]:
+		var left: bool = side < 0
+		var turn := sin(phase + (0.0 if left else PI))
+		var thigh := 1.05 + 0.3 * turn
+		var knee := 1.15 + 0.4 * turn
+		_turn(skeleton, THIGH_L if left else THIGH_R, thigh, 0.08 * side)
+		_turn(skeleton, SHIN_L if left else SHIN_R, -knee)
+		_turn(skeleton, FOOT_L if left else FOOT_R, (knee - thigh) * 0.8)
+
+
 ## Standing and telling something: a nod and a hand that moves with the words.
 static func talk(parts: Dictionary, time: float) -> void:
 	swing(parts, 0.0, 0.0)

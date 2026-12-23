@@ -78,6 +78,8 @@ func _check(label: String, ok: bool) -> void:
 
 func _run() -> void:
 	await _frames(40)
+	# Passing traffic would get in the way of the other checks.
+	main.streets.pause(true)
 	var player: Node3D = main.player
 	var car: Node3D = main.car  # changes when another vehicle is taken
 	var size: Vector2 = main.controls.size
@@ -530,6 +532,7 @@ func _run() -> void:
 
 	await _neighbourhood()
 	await _one_on_one()
+	await _living_streets()
 
 	print("FAILURES: %d" % failures)
 	quit(1 if failures > 0 else 0)
@@ -687,3 +690,59 @@ func _one_on_one() -> void:
 	await _frames(20)
 	_check("leaving gives back the walking and the casual game", not ball.active and main.game.sport == 1
 		and main.controls._match_label == "1 על 1")
+
+
+## Traffic, passers-by and animals out in the streets.
+func _living_streets() -> void:
+	var player: CharacterBody3D = main.player
+	var streets: Node3D = main.streets
+	player.global_position = Vector3(-4.0, 0.2, 100.0)
+	streets.pause(false)
+	var car_at := {}
+	for mover in streets.cars + streets.riders:
+		car_at[mover.node] = mover.node.position
+	var walker_at: Array = streets.walkers.map(func(w: Dictionary) -> Vector3: return w.person.root.position)
+	for i in 900:
+		await physics_frame
+	var moving := 0
+	for mover in streets.cars + streets.riders:
+		if (mover.node.position as Vector3).distance_to(car_at[mover.node]) > 8.0:
+			moving += 1
+	_check("cars and riders are out driving (%d of 7)" % moving, moving >= 5)
+	var walking := 0
+	for i in streets.walkers.size():
+		if (streets.walkers[i].person.root.position as Vector3).distance_to(walker_at[i]) > 2.0:
+			walking += 1
+	_check("passers-by are walking (%d of 10)" % walking, walking >= 5)
+	_check("there are cats and a dog", streets.animals.size() == 3)
+	await _shot("55_streets")
+
+	# A car stops for someone standing in its lane.
+	var lane_car: Dictionary = streets.cars[0]
+	streets._release(lane_car)
+	lane_car.from = "carmel_hermon"
+	lane_car.to = "hermon"
+	lane_car.target = Vector2(-9.2, 33.5)
+	lane_car.node.position = Vector3(-9.3, 0, 100.0)
+	lane_car.node.rotation.y = 0.0
+	lane_car.speed = 7.0
+	player.global_position = Vector3(-9.3, 0.2, 86.0)
+	for i in 240:
+		await physics_frame
+	var gap: float = lane_car.node.position.z - player.global_position.z
+	_check("a car waits for someone in the road (%.1f m, %.1f m/s)" % [gap, lane_car.speed], gap > 2.0 and lane_car.speed < 0.3)
+
+	# Passers-by can be spoken to.
+	var walker: Dictionary = streets.walkers[1]
+	player.global_position = Vector3(-2.6, 0.2, 140.0)
+	walker.person.root.position = Vector3(-3.6, 0, 140.0)
+	walker.wait = 20.0
+	walker.mate = null
+	await _frames(20)
+	_check("a passer-by can be spoken to", main._listener == walker.index)
+	main.act()
+	await _frames(10)
+	_check("and answers (%s)" % main.talk.text, main.talk.speaker == walker.index and not main.talk.text.is_empty())
+	await _shot("56_passer")
+	main.talk.stop()
+	streets.pause(true)

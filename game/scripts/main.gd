@@ -12,6 +12,7 @@ const Students := preload("res://scripts/students.gd")
 const Talk := preload("res://scripts/talk.gd")
 const BallGame := preload("res://scripts/ball_game.gd")
 const Basketball := preload("res://scripts/basketball.gd")
+const StreetLife := preload("res://scripts/street_life.gd")
 
 ## Written by tools/osm_to_map.py. Without it the hand-built ORT campus is used.
 const MAP_PATH := "res://map/area.json"
@@ -27,6 +28,7 @@ var on_map := false
 var world: Node3D
 ## The one-against-one basketball match.
 var match_ball: Node
+var streets: Node3D
 var students: Node3D
 var talk: Node
 var game: Node
@@ -73,6 +75,15 @@ func _ready() -> void:
 		vehicles.setup(world.map_vehicles)
 	car = vehicles.spawn({"kind": "car", "paint": "car_red"}, world.spawn_car,
 		world.spawn_yaw if on_map else world.car_yaw)
+
+	if not on_map:
+		streets = StreetLife.new()
+		streets.name = "Streets"
+		streets.students = students
+		streets.vehicles = vehicles
+		streets.player = player
+		streets.car = car
+		add_child(streets)
 
 	camera_rig = CameraRig.new()
 	camera_rig.name = "CameraRig"
@@ -298,6 +309,7 @@ func _physics_process(delta: float) -> void:
 	controls.set_view(body.global_position, body.rotation.y, camera_rig.yaw)
 	if not on_map:
 		world.set_street_shadows(body.global_position.z > 40.0)
+		streets.car = car
 	var target := -2 if driving else _target()
 	var two: bool = car.two_wheels() if driving or target == -1 else (target >= 0 and vehicles.parked[target].spec.kind != "car")
 	controls.set_state(driving, target != -2, two)
