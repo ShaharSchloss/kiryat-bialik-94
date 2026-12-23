@@ -7,16 +7,24 @@ const REACH := 2.1
 const LEAVE := 3.8
 const SECONDS := 6.0
 const SETTINGS := "user://settings.cfg"
-## Written one way, read another.
-const READ_AS := {"י״ב": "יוּד בֵּית", "י״א": "יוּד אָלֶף"}
+## How each line is to be read, and the name a recording of it would carry.
+const SPEECH_PATH := "res://talk/speech.txt"
+const AUDIO_DIR := "res://talk/audio/"
 
 var students: Node3D
 var text := ""
 var speaker := -1
 ## Off by the player's own choice; remembered between visits.
 var muted := false
-## The last sentence handed to the voice, as it was to be read.
+## The last thing handed to the voice, as it was to be read.
 var spoken := ""
+## The ready-made recording being played, empty when the device voice reads.
+var playing := ""
+
+var _speech := {}  # line as shown -> [id, line with vowel points]
+var _parts: Array[String] = []  # the shown lines that make up `text`
+var _player: AudioStreamPlayer
+var _queue: Array[AudioStream] = []
 
 var _groups := {}
 var _decks := {}
@@ -41,6 +49,13 @@ func _ready() -> void:
 			_groups[group] = []
 		elif not group.is_empty():
 			_groups[group].append(line)
+	for raw in FileAccess.get_file_as_string(SPEECH_PATH).split("\n"):
+		var cells := raw.strip_edges().split("|", true, 2)
+		if cells.size() == 3 and not raw.begins_with("#"):
+			_speech[cells[1]] = [cells[0], cells[2]]
+	_player = AudioStreamPlayer.new()
+	add_child(_player)
+	_player.finished.connect(_play_next)
 
 
 ## Lines of a group come out in a shuffled order, each once before any repeats.
@@ -64,17 +79,19 @@ func say(index: int, listener: Vector3) -> void:
 	speaker = index
 	students.address(index, listener)
 	var kind: String = students.kind_of(index)
+	_parts.clear()
 	if kind != "student":
-		text = _draw_line_from(kind)
+		_parts.append(_draw_line_from(kind))
 	else:
 		# Stories and jokes take turns.
-		text = _draw_line_from("memory" if _turn % 2 == 0 else "joke")
+		_parts.append(_draw_line_from("memory" if _turn % 2 == 0 else "joke"))
 		_turn += 1
 		if first and not _greeted.has(index):
-			text = _draw_line_from("hello") + " " + text
+			_parts.push_front(_draw_line_from("hello"))
 			_greeted[index] = true
-	# Long enough to be read out to the end.
-	_left = clampf(2.5 + text.length() * 0.09, SECONDS, 11.0)
+	text = " ".join(_parts)
+	# Long enough to be read out to the end, at an unhurried pace.
+	_left = clampf(3.0 + text.length() * 0.1, SECONDS, 13.0)
 	_speak()
 
 
@@ -87,25 +104,71 @@ func toggle_mute() -> void:
 		_hush_voice()
 
 
-## Aloud, in the device's own Hebrew voice (web/voice.js). Each person keeps a
-## slightly different pitch.
+## The recording of a line, if one has been added: <id>_f or <id>_m for a woman's
+## or a man's voice, or plain <id> for either.
+func _recording(line: String, female: bool) -> String:
+	if not _speech.has(line):
+		return ""
+	var id: String = _speech[line][0]
+	for name in [id + ("_f" if female else "_m"), id]:
+		for ext in ["ogg", "mp3", "wav"]:
+			var path := "%s%s.%s" % [AUDIO_DIR, name, ext]
+			if ResourceLoader.exists(path):
+				return path
+	return ""
+
+
+## A line as it should sound: with vowel points, worded for who is speaking.
+func reading(line: String, female: bool) -> String:
+	var out: String = _speech[line][1] if _speech.has(line) else line
+	while out.contains("{"):
+		var from := out.find("{")
+		var to := out.find("}", from)
+		if to < 0:
+			break
+		var choice := out.substr(from + 1, to - from - 1).split("|")
+		out = out.left(from) + choice[1 if female and choice.size() > 1 else 0] + out.substr(to + 1)
+	return out
+
+
+## Aloud: ready-made recordings when every part has one, otherwise the device's
+## own Hebrew voice (web/voice.js), only slightly higher or lower by character.
 func _speak() -> void:
+	_hush_voice()
 	spoken = ""
 	if muted:
 		return
-	spoken = text
-	for written in READ_AS:
-		spoken = spoken.replace(written, READ_AS[written])
 	var female: bool = students.female_of(speaker)
+	var files := _parts.map(func(line: String) -> String: return _recording(line, female))
+	if not files.has(""):
+		playing = files[0]
+		for path in files:
+			_queue.append(load(path))
+		_play_next()
+		return
+	var said: Array = _parts.map(func(line: String) -> String: return reading(line, female))
+	spoken = " ".join(said)
 	var grown: bool = students.kind_of(speaker) != "student"
-	var pitch := (1.0 if female else 0.72) if grown else (1.28 if female else 0.95)
-	pitch += ((speaker * 37) % 9 - 4) * 0.02
+	var pitch := (1.0 if female else 0.9) if grown else (1.07 if female else 0.97)
+	pitch += ((speaker * 37) % 5 - 2) * 0.02
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval("window.kbVoice && window.kbVoice.say(%s, %s, %.2f)"
 			% [JSON.stringify(spoken), "true" if female else "false", pitch])
 
 
+func _play_next() -> void:
+	if _queue.is_empty():
+		playing = ""
+		return
+	_player.stream = _queue.pop_front()
+	_player.play()
+
+
 func _hush_voice() -> void:
+	_queue.clear()
+	playing = ""
+	if _player:
+		_player.stop()
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval("window.kbVoice && window.kbVoice.hush()")
 

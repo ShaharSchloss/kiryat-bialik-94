@@ -357,7 +357,15 @@ func _run() -> void:
 	_touch(4, main.controls._car_center(), false)
 	await _frames(10)
 	_check("pressing again brings another line", main.talk.text != first and not main.talk.text.is_empty())
-	_check("the line is also handed to the voice", main.talk.spoken == main.talk.text.replace("י״ב", "יוּד בֵּית").replace("י״א", "יוּד אָלֶף"))
+	_check("the line is also handed to the voice", not main.talk.spoken.is_empty())
+	var unread: Array = []
+	for group in main.talk._groups.values():
+		for line in group:
+			for female in [false, true]:
+				var said: String = main.talk.reading(line, female)
+				if said == line or said.contains("{") or said.contains("|"):
+					unread.append(line)
+	_check("every line has its voweled reading text %s" % [unread.slice(0, 2)], unread.is_empty())
 	_touch(4, main.controls._voice_rect().get_center(), true)
 	_touch(4, main.controls._voice_rect().get_center(), false)
 	await _frames(5)

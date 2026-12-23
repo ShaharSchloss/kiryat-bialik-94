@@ -23,6 +23,7 @@ var camera_rig: Node3D
 var controls: Control
 var driving := false
 var on_map := false
+var world: Node3D
 var students: Node3D
 var talk: Node
 var game: Node
@@ -32,7 +33,7 @@ var _listener := -1
 
 func _ready() -> void:
 	on_map = FileAccess.file_exists(MAP_PATH)
-	var world: Node3D = MapBuilder.new() if on_map else CampusBuilder.new()
+	world = MapBuilder.new() if on_map else CampusBuilder.new()
 	world.name = "World"
 	add_child(world)
 	if on_map:
@@ -239,6 +240,8 @@ func _physics_process(delta: float) -> void:
 		camera_rig.follow(player, delta, false)
 	var body: Node3D = car if driving else player
 	controls.set_view(body.global_position, body.rotation.y, camera_rig.yaw)
+	if not on_map:
+		world.set_street_shadows(body.global_position.z > 40.0)
 	var target := -2 if driving else _target()
 	var two: bool = car.two_wheels() if driving or target == -1 else (target >= 0 and vehicles.parked[target].spec.kind != "car")
 	controls.set_state(driving, target != -2, two)

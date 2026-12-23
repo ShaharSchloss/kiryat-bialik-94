@@ -67,6 +67,9 @@ var _colliders := {}
 var _unit_box: ArrayMesh
 var _rng := RandomNumberGenerator.new()
 var _hood: RefCounted
+## The house blocks across Nir Am, whose shadows are only drawn out among them.
+var _street_blocks: Array[MeshInstance3D] = []
+var _street_shadows := false
 
 
 func build() -> void:
@@ -332,16 +335,26 @@ func _commit() -> void:
 			mi.transform = FIELD
 		if (mat as String).begins_with("hood"):
 			# The streets come in bands, dropped once the haze has taken them.
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			if (mat as String).begins_with("hoodfine"):
-				mi.visibility_range_end = 170.0
-				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				mi.visibility_range_end = 150.0
 			elif not (mat as String).begins_with("hoodfar"):
-				mi.visibility_range_end = 330.0
+				mi.visibility_range_end = 260.0
+				_street_blocks.append(mi)
 		elif "|" in (mat as String) and not (mat as String).begins_with("field|"):
 			mi.visibility_range_end = 45.0
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
 	_tools.clear()
+
+
+## A shadow pass over the house blocks is only worth its cost from among them.
+func set_street_shadows(on: bool) -> void:
+	if on == _street_shadows:
+		return
+	_street_shadows = on
+	for mi in _street_blocks:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 # ---------------------------------------------------------------- ground
