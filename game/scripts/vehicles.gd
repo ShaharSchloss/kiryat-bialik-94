@@ -5,6 +5,7 @@ extends Node3D
 ## the next time another one is taken.
 
 const Car := preload("res://scripts/car.gd")
+const Dents := preload("res://scripts/dents.gd")
 const CarMesh := preload("res://scripts/car_mesh.gd")
 const TwoWheelers := preload("res://scripts/two_wheelers.gd")
 const Geo := preload("res://scripts/geo.gd")
@@ -103,12 +104,16 @@ func park(node: CharacterBody3D) -> void:
 
 ## Meshes of one vehicle as [material key, mesh, local transform].
 func _parts(spec: Dictionary) -> Array:
-	var key := "%s %s %s %s" % [spec.kind, spec.paint, spec.get("accent", ""), spec.get("square", false)]
+	var dents: Array = spec.get("dents", [])
+	var key := "%s %s %s %s %s" % [spec.kind, spec.paint, spec.get("accent", ""), spec.get("square", false), dents]
 	if _cache.has(key):
 		return _cache[key]
 	var out := []
 	if spec.kind == "car":
 		var body := CarMesh.body(spec.paint)
+		if not dents.is_empty():
+			for mat in body:
+				body[mat] = Dents.apply(body[mat], dents)
 		for mat in body:
 			out.append([mat, body[mat], Transform3D()])
 		var wheel := CarMesh.wheel()

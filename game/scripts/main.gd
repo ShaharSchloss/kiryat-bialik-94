@@ -13,6 +13,7 @@ const Talk := preload("res://scripts/talk.gd")
 const BallGame := preload("res://scripts/ball_game.gd")
 const Basketball := preload("res://scripts/basketball.gd")
 const StreetLife := preload("res://scripts/street_life.gd")
+const Impacts := preload("res://scripts/impacts.gd")
 
 ## Written by tools/osm_to_map.py. Without it the hand-built ORT campus is used.
 const MAP_PATH := "res://map/area.json"
@@ -29,6 +30,7 @@ var world: Node3D
 ## The one-against-one basketball match.
 var match_ball: Node
 var streets: Node3D
+var impacts: Node
 var students: Node3D
 var talk: Node
 var game: Node
@@ -89,6 +91,17 @@ func _ready() -> void:
 	camera_rig.name = "CameraRig"
 	add_child(camera_rig)
 	camera_rig.snap_to(player, world.spawn_yaw)
+
+	if streets:
+		impacts = Impacts.new()
+		impacts.name = "Impacts"
+		impacts.students = students
+		impacts.streets = streets
+		impacts.vehicles = vehicles
+		impacts.player = player
+		impacts.camera_rig = camera_rig
+		add_child(impacts)
+		_watch(car)
 
 	var layer := CanvasLayer.new()
 	add_child(layer)
@@ -182,8 +195,46 @@ func action_ended() -> void:
 		match_ball.release()
 
 
-## The "one against one" and "leave" button.
+## Listen for what the vehicle in hand runs into.
+func _watch(node: Node3D) -> void:
+	if impacts and not node.crashed.is_connected(_crashed):
+		node.crashed.connect(_crashed.bind(node))
+
+
+func _crashed(other: Object, normal: Vector3, speed: float, node: Node3D) -> void:
+	if not driving or node != car:
+		return
+	impacts.crash(car, other, normal, speed)
+	# A motorbike does not survive a hard knock upright.
+	if car.two_wheels() and speed > 6.0:
+		var ahead: Vector3 = -normal * speed
+		driving = false
+		car.active = false
+		car.fallen = true
+		player.set_enabled(true)
+		player.global_position = car.global_position + normal * 0.5 + Vector3(0, 0.9, 0)
+		player.rotation.y = car.rotation.y
+		player.throw(ahead * 0.4 + Vector3(0, 4.0, 0))
+		_radio(false)
+
+
+## Back on its wheels and whole again, on the nearest road if it is wedged.
+func reset_car() -> void:
+	car.repair()
+	car.velocity = Vector3.ZERO
+	car.spin = 0.0
+	var spot: Dictionary = streets.nearest_lane(car.global_position)
+	if not spot.is_empty():
+		car.global_position = spot.at
+		car.rotation = Vector3(0, spot.yaw, 0)
+		camera_rig.yaw = spot.yaw
+
+
+## The "one against one" and "leave" button, and "fix the car" while driving.
 func toggle_match() -> void:
+	if driving:
+		reset_car()
+		return
 	if match_ball.active:
 		match_ball.stop()
 		camera_rig.yaw = player.rotation.y
@@ -255,16 +306,18 @@ func toggle_car() -> void:
 				player.rotation.y = car.rotation.y
 				_radio(false)
 				return
-	elif can_enter_car():
+	elif can_enter_car() and not player.is_down():
 		var index := _target()
 		if index >= 0:
 			var previous := car
 			car = vehicles.take(index)
 			vehicles.park(previous)
+			_watch(car)
 		if talk:
 			talk.stop()
 		driving = true
 		car.active = true
+		car.fallen = false
 		player.set_enabled(false)
 		camera_rig.yaw = car.rotation.y
 		_radio(true)
@@ -305,6 +358,8 @@ func _physics_process(delta: float) -> void:
 		car.drive(0.0, 0.0, false, delta)
 		player.walk(move, camera_rig.yaw, controls.sprint_held(), delta)
 		camera_rig.follow(player, delta, false)
+	if impacts:
+		impacts.update(driving, car, delta)
 	var body: Node3D = car if driving else player
 	controls.set_view(body.global_position, body.rotation.y, camera_rig.yaw)
 	if not on_map:
@@ -313,13 +368,14 @@ func _physics_process(delta: float) -> void:
 	var target := -2 if driving else _target()
 	var two: bool = car.two_wheels() if driving or target == -1 else (target >= 0 and vehicles.parked[target].spec.kind != "car")
 	controls.set_state(driving, target != -2, two)
-	_listener = _person(target)
+	_listener = -1 if player.is_down() else _person(target)
 	if game:
 		game.update(player, driving, delta)
 		if game.holding:
 			_listener = -1
 		controls.set_game(game.holding, game.label(), game.score_text(), game.flash)
-		controls.set_match("1 על 1" if game.sport == BallGame.BASKETBALL and not driving else "")
+		var fix: bool = driving and car.damage > 0.05 and absf(car.forward_speed()) < 1.5
+		controls.set_match("תקן רכב" if fix else ("1 על 1" if game.sport == BallGame.BASKETBALL and not driving else ""))
 	if talk:
 		talk.update(player.global_position, delta)
 		var anchor := Vector2(-1, -1)

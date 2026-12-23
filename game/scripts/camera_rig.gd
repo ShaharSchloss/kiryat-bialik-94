@@ -8,6 +8,19 @@ var _camera: Camera3D
 var _idle := 10.0
 ## Chosen with a pinch or the mouse wheel: 1 is the usual distance.
 var zoom := 1.0
+var _shake := 0.0
+
+
+## A jolt, dying away.
+func shake(amount: float) -> void:
+	_shake = maxf(_shake, amount)
+
+
+func _process(delta: float) -> void:
+	_shake *= exp(-7.0 * delta)
+	if _camera:
+		_camera.h_offset = randf_range(-_shake, _shake) if _shake > 0.004 else 0.0
+		_camera.v_offset = randf_range(-_shake, _shake) if _shake > 0.004 else 0.0
 
 const ZOOM_NEAR := 0.55
 const ZOOM_FAR := 2.0

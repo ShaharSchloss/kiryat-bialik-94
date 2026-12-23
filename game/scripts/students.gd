@@ -148,6 +148,7 @@ func _spawn(look: Dictionary, at: Vector3) -> Dictionary:
 	person.blob = blob
 	person.seated = false
 	person.busy = false
+	person.down = false  # knocked over, moved by impacts.gd
 	_people.append(person)
 	return person
 
@@ -390,6 +391,20 @@ func head_of(index: int) -> Vector3:
 	return position_of(index) + Vector3(0, (1.62 if person.seated else 1.95) * person.height, 0)
 
 
+## Those within `reach` who are up and about and could be run into.
+func people_near(at: Vector3, reach: float) -> Array:
+	var out := []
+	var most := reach * reach
+	for i in _people.size():
+		var person: Dictionary = _people[i]
+		if person.busy or not person.root.visible:
+			continue
+		var p: Vector3 = person.root.position
+		if Vector2(p.x - at.x, p.z - at.z).length_squared() < most:
+			out.append(i)
+	return out
+
+
 func kind_of(index: int) -> String:
 	return _people[index].kind
 
@@ -481,7 +496,7 @@ func _physics_process(delta: float) -> void:
 				Character.glance(person, turn, 0.05 * sin(_time * 1.7 + person.phase))
 	for w in _walkers:
 		var root: Node3D = w.person.root
-		if is_same(w.person, talker):
+		if is_same(w.person, talker) or w.person.down:
 			continue
 		if w.wait > 0.0:
 			w.wait -= delta

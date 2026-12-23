@@ -65,7 +65,26 @@ def meow():
     save("meow", envelope(voice, 0.08, 0.25), 0.4)
 
 
+def crash():
+    """Metal and glass: a hard burst, a low knock and a short ring."""
+    s = t(0.55)
+    n = rng.standard_normal(len(s))
+    burst = n * np.exp(-s * 11)
+    knock = np.sin(glide([140, 55], 0.55)) * np.exp(-s * 8) * 2.2
+    ring = sum(np.sin(2 * np.pi * f * s) for f in (1270, 1910, 2730)) * np.exp(-s * 15) * 0.35
+    save("crash", envelope(burst + knock + ring, 0.002, 0.1), 0.85)
+
+
+def thud():
+    s = t(0.2)
+    body = np.sin(glide([170, 60], 0.2)) * np.exp(-s * 18)
+    soft = np.convolve(rng.standard_normal(len(s)), np.ones(24) / 24, mode="same") * np.exp(-s * 30) * 2
+    save("thud", envelope(body + soft, 0.003, 0.05), 0.6)
+
+
 if __name__ == "__main__":
+    crash()
+    thud()
     horn()
     bark()
     meow()

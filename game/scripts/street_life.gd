@@ -9,6 +9,7 @@ const TwoWheelers := preload("res://scripts/two_wheelers.gd")
 const CarMesh := preload("res://scripts/car_mesh.gd")
 const Animals := preload("res://scripts/animals.gd")
 const Geo := preload("res://scripts/geo.gd")
+const Dents := preload("res://scripts/dents.gd")
 
 const CARS := 4
 const RIDERS := 3
@@ -136,6 +137,21 @@ func pause(on: bool) -> void:
 
 
 # ---------------------------------------------------------------- roads
+
+## The closest point of a lane to `from`, for putting a stuck car back.
+func nearest_lane(from: Vector3) -> Dictionary:
+	var here := Vector2(from.x, from.z)
+	var best := {}
+	var gap := 60.0
+	for edge in EDGES:
+		for ends in [[edge[0], edge[1]], [edge[1], edge[0]]]:
+			var lane := _lane(ends[0], ends[1], _lane_offset(ends[0], ends[1]))
+			var p := Geometry2D.get_closest_point_to_segment(here, lane[0], lane[1])
+			if p.distance_to(here) < gap:
+				gap = p.distance_to(here)
+				var way: Vector2 = lane[1] - lane[0]
+				best = {"at": Vector3(p.x, 0.1, p.y), "yaw": atan2(-way.x, -way.y)}
+	return best
 
 func _lane_offset(a: String, b: String) -> float:
 	var front: bool = NODES[a].y == 33.5 and NODES[b].y == 33.5
@@ -275,6 +291,13 @@ func _respawn_mover(mover: Dictionary) -> void:
 		if clear:
 			break
 	_release(mover)
+	mover.stopped = 0.0
+	# A wreck left behind comes back mended.
+	mover.erase("dents")
+	mover.erase("hurt")
+	for mi in (mover.visual as Node3D).get_children():
+		if mi.has_meta("whole"):
+			mi.mesh = mi.get_meta("whole")
 	mover.from = spot.from
 	mover.to = spot.to
 	var offset: float = _lane_offset(spot.from, spot.to) if mover.kind == "car" else 2.35
@@ -317,7 +340,52 @@ func _blocked(mover: Dictionary, forward: Vector2, length: float) -> bool:
 	return false
 
 
+## Struck: it slides and turns until friction has it, then finds its way again.
+func knock(mover: Dictionary, velocity: Vector3, spin: float) -> void:
+	mover.slide = velocity
+	mover.spin = spin
+	mover.stopped = 2.5
+	mover.speed = 0.0
+
+
+func dent(mover: Dictionary, from: Vector3, speed: float) -> void:
+	var node: Node3D = mover.node
+	var at: Vector3 = node.to_local(from)
+	at = Vector3(clampf(at.x, -0.95, 0.95), 0.75, clampf(at.z, -2.15, 2.15))
+	mover.hurt = minf(mover.get("hurt", 0.0) + speed * 0.04, 1.0)
+	for mi in (mover.visual as Node3D).get_children():
+		if mi is MeshInstance3D and mi.mesh is ArrayMesh and mi.material_override != vehicles._mats["blob"]:
+			if not mi.has_meta("whole"):
+				mi.set_meta("whole", mi.mesh)
+			var dents: Dictionary = {"dents": mover.get("dents", [])}
+			Dents.add(dents, at, -Vector3(at.x, 0, at.z * 0.55), speed * 0.022)
+			mi.mesh = Dents.apply(mi.get_meta("whole"), dents.dents)
+	var spec := {"dents": mover.get("dents", [])}
+	Dents.add(spec, at, -Vector3(at.x, 0, at.z * 0.55), speed * 0.022)
+	mover.dents = spec.dents
+
+
+func _skid(mover: Dictionary, delta: float) -> bool:
+	if mover.get("stopped", 0.0) <= 0.0:
+		return false
+	var node: Node3D = mover.node
+	var slide: Vector3 = mover.get("slide", Vector3.ZERO)
+	var next := node.position + slide * delta
+	if _clear(Vector2(next.x, next.z) + Vector2(slide.x, slide.z).normalized() * 2.0):
+		node.position = next
+	else:
+		slide = -slide * 0.4
+	mover.slide = slide * exp(-2.2 * delta)
+	node.rotate_y(mover.get("spin", 0.0) * delta)
+	mover.spin = mover.get("spin", 0.0) * exp(-2.6 * delta)
+	if slide.length() < 0.6:
+		mover.stopped -= delta
+	return true
+
+
 func _drive(mover: Dictionary, delta: float) -> void:
+	if mover.get("off", false) or _skid(mover, delta):
+		return
 	var node: Node3D = mover.node
 	var at := _flat(node)
 	var junction: Vector2 = NODES[mover.to]
@@ -409,7 +477,7 @@ func _respawn_walker(walker: Dictionary) -> void:
 func _stroll(walker: Dictionary, delta: float) -> void:
 	var person: Dictionary = walker.person
 	var root: Node3D = person.root
-	if students.is_talking(walker.index):
+	if students.is_talking(walker.index) or person.down:
 		return
 	var near := _flat(root).distance_to(_focus()) < 60.0
 	if walker.wait > 0.0:

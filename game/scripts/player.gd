@@ -10,6 +10,35 @@ const GRAVITY := 18.0
 var _body: Node3D
 var _parts: Dictionary
 var _phase := 0.0
+## Seconds since being thrown off a motorbike, -1 when on your feet.
+var _thrown := -1.0
+
+
+## Over the handlebars: fly, lie a moment, get up.
+func throw(speed: Vector3) -> void:
+	velocity = speed
+	_thrown = 0.0
+
+
+func is_down() -> bool:
+	return _thrown >= 0.0
+
+
+func _tumble(delta: float) -> void:
+	_thrown += delta
+	velocity.y -= GRAVITY * delta
+	if is_on_floor():
+		velocity.x = move_toward(velocity.x, 0.0, 14.0 * delta)
+		velocity.z = move_toward(velocity.z, 0.0, 14.0 * delta)
+	move_and_slide()
+	var tip := clampf(_thrown / 0.35, 0.0, 1.0) if _thrown < 1.9 else 1.0 - clampf((_thrown - 1.9) / 0.7, 0.0, 1.0)
+	_body.rotation.x = -tip * PI * 0.48
+	_body.position.y = tip * 0.2
+	Character.swing(_parts, _thrown * 9.0 if _thrown < 0.5 else 0.0, 1.0 if _thrown < 0.5 else 0.0)
+	if _thrown > 2.6:
+		_thrown = -1.0
+		_body.rotation.x = 0.0
+		_body.position.y = 0.0
 
 
 func _ready() -> void:
@@ -58,6 +87,9 @@ func reach_up() -> void:
 
 ## `input` is the joystick vector (y negative = forward), relative to the camera.
 func walk(input: Vector2, camera_yaw: float, running: bool, delta: float) -> void:
+	if _thrown >= 0.0:
+		_tumble(delta)
+		return
 	var dir := Vector3(input.x, 0, input.y).rotated(Vector3.UP, camera_yaw)
 	var speed := RUN_SPEED if running else WALK_SPEED
 	velocity.x = move_toward(velocity.x, dir.x * speed, 30.0 * delta)

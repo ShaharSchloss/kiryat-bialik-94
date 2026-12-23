@@ -533,6 +533,7 @@ func _run() -> void:
 	await _neighbourhood()
 	await _one_on_one()
 	await _living_streets()
+	await _bumps_and_crashes()
 
 	print("FAILURES: %d" % failures)
 	quit(1 if failures > 0 else 0)
@@ -745,4 +746,99 @@ func _living_streets() -> void:
 	_check("and answers (%s)" % main.talk.text, main.talk.speaker == walker.index and not main.talk.text.is_empty())
 	await _shot("56_passer")
 	main.talk.stop()
+	streets.pause(true)
+
+
+func _until(done: Callable, frames: int) -> bool:
+	for i in frames:
+		await physics_frame
+		if done.call():
+			return true
+	return false
+
+
+## Knocks, falls, dents and spills.
+func _bumps_and_crashes() -> void:
+	var player: CharacterBody3D = main.player
+	var streets: Node3D = main.streets
+	var impacts: Node = main.impacts
+	var screen := Vector2(1280, 720)
+	var press := func() -> void:
+		_touch(0, Vector2(200, screen.y - 200), true)
+		_drag(0, Vector2(200, screen.y - 340), Vector2(0, -140))
+	var lift := func() -> void:
+		_touch(0, Vector2(200, screen.y - 340), false)
+	streets.pause(false)
+
+	var walker: Dictionary = streets.walkers[1]
+	walker.wait = 60.0
+	walker.mate = null
+	walker.person.root.position = Vector3(-8.0, 0, 70.0)
+	player.global_position = Vector3(-8.0, 0.2, 66.5)
+	main.camera_rig.yaw = PI
+	main.controls._sprint_finger = 9
+	press.call()
+	var knocked: bool = await _until(func() -> bool: return impacts.is_down(walker.index), 150)
+	lift.call()
+	main.controls._sprint_finger = -1
+	_check("running into someone knocks them over", knocked)
+	var up: bool = await _until(func() -> bool: return not impacts.is_down(walker.index), 300)
+	_check("and they get up again", up and is_zero_approx(walker.person.root.rotation.x))
+
+	var car: CharacterBody3D = main.car
+	car.repair()
+	car.global_position = Vector3(-7.0, 0.1, 120.0)
+	car.rotation.y = PI
+	car.velocity = Vector3.ZERO
+	player.global_position = car.global_position + Vector3(-2.2, 0.2, 0)
+	await _frames(10)
+	main.toggle_car()
+	var other: Dictionary = streets.cars[0]
+	streets._release(other)
+	other.node.position = Vector3(-7.0, 0, 140.0)
+	other.node.rotation.y = 0.0
+	other.speed = 0.0
+	var cruise: float = other.cruise
+	other.cruise = 0.0
+	var before: Vector3 = other.node.position
+	press.call()
+	var hit: bool = await _until(func() -> bool: return car.damage > 0.0, 300)
+	lift.call()
+	_check("driving into a car damages yours (%.2f)" % car.damage, main.driving and hit and car.spec.get("dents", []).size() > 0)
+	for i in 200:
+		await physics_frame
+	_check("the other car is shoved", (other.node.position as Vector3).distance_to(before) > 0.5)
+	other.cruise = cruise
+	await _shot("57_crash")
+	await _until(func() -> bool: return absf(car.forward_speed()) < 1.0, 300)
+	await _frames(5)
+	_check("a damaged car can be fixed", main.controls._match_label == "תקן רכב")
+	var button: Vector2 = main.controls._match_rect().get_center()
+	_touch(2, button, true)
+	_touch(2, button, false)
+	await _frames(10)
+	_check("fixing it clears the damage and the dents", car.damage == 0.0 and not car.spec.has("dents"))
+	main.toggle_car()
+	await _frames(20)
+
+	var index := -1
+	for i in main.vehicles.parked.size():
+		if main.vehicles.parked[i].spec.kind == "big":
+			index = i
+			break
+	var bike: Node3D = main.vehicles.take(index)
+	main.vehicles.park(main.car)
+	main.car = bike
+	main._watch(bike)
+	bike.global_position = Vector3(-8.0, 0.1, 160.0)
+	bike.rotation.y = PI * 0.5
+	player.global_position = bike.global_position + Vector3(0, 0.2, 1.4)
+	await _frames(10)
+	main.toggle_car()
+	press.call()
+	var thrown: bool = await _until(func() -> bool: return player.is_down(), 400)
+	lift.call()
+	_check("a motorbike that hits a wall throws its rider", thrown and not main.driving and bike.fallen)
+	var risen: bool = await _until(func() -> bool: return not player.is_down(), 400)
+	_check("who gets up unhurt", risen and player.visible and absf(player.global_position.y) < 0.3)
 	streets.pause(true)
