@@ -92,27 +92,27 @@ func _run() -> void:
 
 	for view in [["02_courtyard", Vector3(-9, 0.2, 13), -0.45], ["03_main_wing", Vector3(-12, 0.2, -3), -1.57],
 			["04_terrace", Vector3(-3, 0.2, 9), 0.0], ["05_from_street", Vector3(27, 0.2, 33), 0.35],
-			["08_court", Vector3(-18, 0.2, -34), -0.55]]:
+			["08_court", Vector3(-51, 0.2, 5), 0.644]]:
 		player.global_position = view[1]
 		main.camera_rig.yaw = view[2]
 		await _frames(60)
 		await _shot(view[0])
 
-	# The court is reachable on foot through the passage beside the terrace.
-	player.global_position = Vector3(-18.1, 0.2, -12)
-	main.camera_rig.yaw = 0.0
+	# The court (south-east) is reachable on foot along the fence.
+	player.global_position = Vector3(-20, 0.2, 20.2)
+	main.camera_rig.yaw = PI * 0.5
 	_touch(0, Vector2(200, size.y - 200), true)
 	_drag(0, Vector2(200, size.y - 320), Vector2(0, -120))
-	await _frames(480)
+	await _frames(600)
 	_touch(0, Vector2(200, size.y - 320), false)
-	_check("walks through to the sports court (z %.1f)" % player.global_position.z, player.global_position.z < -34.0)
+	_check("walks to the sports court (x %.1f)" % player.global_position.x, player.global_position.x < -50.0)
 
 	# Overview from above, like the top-down photo.
 	var cam := Camera3D.new()
 	cam.fov = 55.0
 	root.add_child(cam)
-	cam.global_position = Vector3(0, 120, 25)
-	cam.look_at(Vector3(0, 0, -10))
+	cam.global_position = Vector3(-15, 120, 25)
+	cam.look_at(Vector3(-15, 0, -8))
 	cam.make_current()
 	await _frames(5)
 	await _shot("06_overview")

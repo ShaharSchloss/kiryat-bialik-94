@@ -4,8 +4,10 @@ extends "res://scripts/world_builder.gd"
 ## The layout follows a top-down photo of the campus; heights, colours and
 ## details follow ground photos. Sizes are ESTIMATES: the scale comes from the
 ## length of the parked cars in the top-down photo (about 0.145 m per pixel).
-## Nothing is surveyed, compass directions are unknown (-Z is "up" in the photo),
-## and everything beyond the campus fence and street is a placeholder.
+## Nothing is surveyed. Compass, read from a current satellite view: the front
+## street is Nir Am and lies north-east (+Z); -Z is south-west, -X is south-east,
+## +X is north-west. The sports court is south-east, as a pupil of the time
+## remembers it. Beyond the campus fence and street everything is a placeholder.
 ## Geometry is merged into one mesh per material to keep draw calls low.
 
 const FLOOR_H := 3.4
@@ -194,18 +196,17 @@ func _ground() -> void:
 	_span(-90, 90, -1.0, 0.0, -90, 70, "soil", 1)
 	# Courtyard, gate path and the strip along the fence.
 	_span(-28.6, 17.4, 0.0, 0.02, -16.2, 21.5, "herring")
-	_span(-19.9, -16.4, 0.0, 0.02, -32.0, -16.2, "herring")
-	_span(-62, -28.6, 0.0, 0.015, 18.9, 21.5, "concrete")
+	_span(-82, -28.6, 0.0, 0.015, 18.9, 21.5, "concrete")
 	_span(36.3, 62, 0.0, 0.015, -36, 21.5, "concrete")
 
 
 func _street() -> void:
-	_curb_strip(Vector3(124, 0.12, 4.0), Vector3(0, 0.06, SIDEWALK_Z), "pavers")
-	_curb_strip(Vector3(124, 0.14, 0.3), Vector3(0, 0.07, 25.65), "curb_red")
-	_span(-62, 62, 0.0, 0.02, 25.8, 34.2, "asphalt")
-	_curb_strip(Vector3(124, 0.14, 0.3), Vector3(0, 0.07, 34.35), "curb_blue")
-	_curb_strip(Vector3(124, 0.12, 2.6), Vector3(0, 0.06, 35.8), "pavers")
-	for i in range(-12, 13):
+	_curb_strip(Vector3(144, 0.12, 4.0), Vector3(-10, 0.06, SIDEWALK_Z), "pavers")
+	_curb_strip(Vector3(144, 0.14, 0.3), Vector3(-10, 0.07, 25.65), "curb_red")
+	_span(-82, 62, 0.0, 0.02, 25.8, 34.2, "asphalt")
+	_curb_strip(Vector3(144, 0.14, 0.3), Vector3(-10, 0.07, 34.35), "curb_blue")
+	_curb_strip(Vector3(144, 0.12, 2.6), Vector3(-10, 0.06, 35.8), "pavers")
+	for i in range(-16, 13):
 		_b(Vector3(2.2, 0.01, 0.13), Vector3(i * 5.0, 0.03, ROAD_Z), "frame")
 
 
@@ -278,17 +279,17 @@ func _west_wing() -> void:
 
 ## The raised terrace opposite the street, with the lettering on its wall.
 func _terrace_building() -> void:
-	_span(-16.4, 17.4, 0, 3.8, -30.5, -16.2, "cream", 1)
-	_span(-16.6, 17.4, 3.8, 3.98, -30.7, -16.0, "concrete")
-	_label("רשת אורט לקידום החינוך המדעי והטכנולוגי", Vector3(-3.5, 2.85, -16.15), 0.0, 0.78, Color(0.12, 0.35, 0.38))
+	_span(-19.6, 17.4, 0, 3.8, -30.5, -16.2, "cream", 1)
+	_span(-19.8, 17.4, 3.8, 3.98, -30.7, -16.0, "concrete")
+	_label("רשת אורט לקידום החינוך המדעי והטכנולוגי", Vector3(-4.5, 2.85, -16.15), 0.0, 0.78, Color(0.12, 0.35, 0.38))
 	# Window strip and railing on the edge of the terrace.
-	var x := -16.2
+	var x := -19.4
 	while x <= 17.2:
 		_b(Vector3(0.09, 1.05, 0.09), Vector3(x, 4.5, -16.2), "teal")
 		x += 0.45
-	_span(-16.4, 17.4, 5.0, 5.1, -16.27, -16.13, "teal")
+	_span(-19.6, 17.4, 5.0, 5.1, -16.27, -16.13, "teal")
 	# Hedge under the lettering.
-	_span(-16.2, 6.5, 0, 1.9, -16.2, -15.4, "leaves", 1)
+	_span(-19.4, 6.5, 0, 1.9, -16.2, -15.4, "leaves", 1)
 	# Entrance with a blue awning.
 	_span(10.6, 14.6, 0, 2.7, -16.22, -16.1, "glass")
 	for px in [10.6, 12.6, 14.6]:
@@ -382,31 +383,30 @@ func _courtyard() -> void:
 				pot[1] + _rng.randf_range(-0.35, 0.35)), "flower")
 
 
-## A plain court, as it was before today's coloured surface. Its place behind
-## the terrace building is an assumption.
+## A plain court, as it was before today's coloured surfaces, south-east of the
+## buildings. Its exact distance and size are assumptions.
 func _sports_court() -> void:
-	_span(-24.0, 14.0, 0.0, 0.02, -62.0, -32.0, "asphalt")
-	_span(-28.6, 17.4, 0.0, 0.015, -36.0, -30.5, "concrete")
-	var x0 := -19.0
-	var x1 := 9.0
-	var z0 := -56.0
-	var z1 := -40.0
-	var mid_x := (x0 + x1) * 0.5
-	var mid_z := (z0 + z1) * 0.5
-	for line in [[x0, x1, z0, z0], [x0, x1, z1, z1], [x0, x0, z0, z1], [x1, x1, z0, z1], [mid_x, mid_x, z0, z1],
-			[x0, x0 + 5.8, mid_z - 2.4, mid_z - 2.4], [x0, x0 + 5.8, mid_z + 2.4, mid_z + 2.4],
-			[x0 + 5.8, x0 + 5.8, mid_z - 2.4, mid_z + 2.4], [x1 - 5.8, x1, mid_z - 2.4, mid_z - 2.4],
-			[x1 - 5.8, x1, mid_z + 2.4, mid_z + 2.4], [x1 - 5.8, x1 - 5.8, mid_z - 2.4, mid_z + 2.4]]:
+	_span(-78.0, -50.0, 0.0, 0.02, -34.0, 8.0, "asphalt")
+	var mid_x := -64.0
+	var mid_z := -13.0
+	var x0 := mid_x - 8.0
+	var x1 := mid_x + 8.0
+	var z0 := mid_z - 14.0
+	var z1 := mid_z + 14.0
+	for line in [[x0, x1, z0, z0], [x0, x1, z1, z1], [x0, x0, z0, z1], [x1, x1, z0, z1], [x0, x1, mid_z, mid_z],
+			[mid_x - 2.4, mid_x - 2.4, z0, z0 + 5.8], [mid_x + 2.4, mid_x + 2.4, z0, z0 + 5.8],
+			[mid_x - 2.4, mid_x + 2.4, z0 + 5.8, z0 + 5.8], [mid_x - 2.4, mid_x - 2.4, z1 - 5.8, z1],
+			[mid_x + 2.4, mid_x + 2.4, z1 - 5.8, z1], [mid_x - 2.4, mid_x + 2.4, z1 - 5.8, z1 - 5.8]]:
 		_span(line[0] - 0.05, line[1] + 0.05, 0.02, 0.03, line[2] - 0.05, line[3] + 0.05, "frame")
-	for end in [[x0 - 0.8, 1.0], [x1 + 0.8, -1.0]]:
-		var px: float = end[0]
+	for end in [[z0 - 0.8, 1.0], [z1 + 0.8, -1.0]]:
+		var pz: float = end[0]
 		var inward: float = end[1]
-		_cyl(0.1, 3.3, Vector3(px, 1.65, mid_z), "fence", 1)
-		_b(Vector3(0.9, 0.08, 0.08), Vector3(px + inward * 0.45, 3.2, mid_z), "fence")
-		_b(Vector3(0.08, 1.05, 1.8), Vector3(px + inward * 0.95, 3.35, mid_z), "frame")
-		_b(Vector3(0.45, 0.05, 0.45), Vector3(px + inward * 1.22, 3.05, mid_z), "terracotta")
-	# Low chain fence around three sides.
-	for run in [[-24.0, 14.0, -62.0, -62.0], [-24.0, -24.0, -62.0, -36.0], [14.0, 14.0, -62.0, -36.0]]:
+		_cyl(0.1, 3.3, Vector3(mid_x, 1.65, pz), "fence", 1)
+		_b(Vector3(0.08, 0.08, 0.9), Vector3(mid_x, 3.2, pz + inward * 0.45), "fence")
+		_b(Vector3(1.8, 1.05, 0.08), Vector3(mid_x, 3.35, pz + inward * 0.95), "frame")
+		_b(Vector3(0.45, 0.05, 0.45), Vector3(mid_x, 3.05, pz + inward * 1.22), "terracotta")
+	# Low chain fence on three sides, open towards the school.
+	for run in [[-78.0, -78.0, -34.0, 8.0], [-78.0, -50.0, -34.0, -34.0], [-78.0, -50.0, 8.0, 8.0]]:
 		var along_x: bool = run[2] == run[3]
 		var from: float = run[0] if along_x else run[2]
 		var to: float = run[1] if along_x else run[3]
@@ -437,7 +437,7 @@ func _fence_run(x0: float, x1: float, z: float) -> void:
 
 
 func _fence_and_gate() -> void:
-	_fence_run(-62.0, -22.6, 21.4)
+	_fence_run(-82.0, -22.6, 21.4)
 	_fence_run(-16.4, 62.0, 21.4)
 	for x in [-22.6, -16.4]:
 		_span(x - 0.25, x + 0.25, 0, 2.6, 21.15, 21.65, "cream", 1)
@@ -447,10 +447,15 @@ func _fence_and_gate() -> void:
 	_span(-22.58, -22.52, 1.9, 1.96, 18.4, 21.15, "teal")
 	_b(Vector3(3.4, 0.7, 0.1), Vector3(-13.9, 2.35, 21.5), "sign_blue")
 	_label("אורט ביאליק", Vector3(-13.9, 2.35, 21.57), 0.0, 0.5)
-	_cyl(0.06, 2.9, Vector3(-25.0, 1.45, 24.9), "teal", FENCE_LAYER)
-	_b(Vector3(1.5, 0.45, 0.07), Vector3(-25.0, 2.95, 24.9), "sign_dark")
-	_label("חרמון", Vector3(-25.0, 2.95, 24.95), 0.0, 0.32)
-	_label("חרמון", Vector3(-25.0, 2.95, 24.85), PI, 0.32)
+	_street_sign("ניר עם", -10.0, 24.9)
+	_street_sign("חרמון", -27.0, 35.2)
+
+
+func _street_sign(text: String, x: float, z: float) -> void:
+	_cyl(0.06, 2.9, Vector3(x, 1.45, z), "teal", FENCE_LAYER)
+	_b(Vector3(1.5, 0.45, 0.07), Vector3(x, 2.95, z), "sign_dark")
+	_label(text, Vector3(x, 2.95, z + 0.05), 0.0, 0.32)
+	_label(text, Vector3(x, 2.95, z - 0.05), PI, 0.32)
 
 
 ## Boxy cars of the period, parked along the school side.
@@ -474,7 +479,7 @@ func _parked_cars() -> void:
 
 ## Placeholders, only to close the view across the street.
 func _surroundings() -> void:
-	_span(-62, 62, 0, 1.3, 37.2, 38.0, "leaves", 1)
+	_span(-82, 62, 0, 1.3, 37.2, 38.0, "leaves", 1)
 	var x := -52.0
 	for n in 6:
 		var width := 13.0 + (n % 3) * 2.0
@@ -488,11 +493,11 @@ func _surroundings() -> void:
 
 
 func _bounds_walls() -> void:
-	for x in [-62.5, 62.5]:
+	for x in [-82.5, 62.5]:
 		var shape := BoxShape3D.new()
-		shape.size = Vector3(1, 8, 108)
-		_solid(shape, Transform3D(Basis(), Vector3(x, 4, -14)), 1)
-	for z in [-68.0, 40.0]:
+		shape.size = Vector3(1, 8, 80)
+		_solid(shape, Transform3D(Basis(), Vector3(x, 4, 2)), 1)
+	for z in [-36.5, 40.0]:
 		var shape := BoxShape3D.new()
-		shape.size = Vector3(126, 8, 1)
-		_solid(shape, Transform3D(Basis(), Vector3(0, 4, z)), 1)
+		shape.size = Vector3(146, 8, 1)
+		_solid(shape, Transform3D(Basis(), Vector3(-10, 4, z)), 1)
