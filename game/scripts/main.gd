@@ -89,10 +89,18 @@ func toggle_car() -> void:
 		player.set_enabled(true)
 		player.global_position = spot + Vector3(0, 0.1, 0)
 		player.rotation.y = car.rotation.y
+		_radio(false)
 	elif can_enter_car():
 		driving = true
 		car.active = true
 		player.set_enabled(false)
+		_radio(true)
+
+
+## The car radio lives in the web page (web/radio.js).
+func _radio(on: bool) -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.kbRadio && window.kbRadio.setDriving(%s)" % ("true" if on else "false"))
 
 
 func _is_free(spot: Vector3) -> bool:
