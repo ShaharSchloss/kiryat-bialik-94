@@ -534,6 +534,7 @@ func _run() -> void:
 	await _one_on_one()
 	await _living_streets()
 	await _bumps_and_crashes()
+	await _five_a_side()
 
 	print("FAILURES: %d" % failures)
 	quit(1 if failures > 0 else 0)
@@ -842,3 +843,81 @@ func _bumps_and_crashes() -> void:
 	var risen: bool = await _until(func() -> bool: return not player.is_down(), 400)
 	_check("who gets up unhurt", risen and player.visible and absf(player.global_position.y) < 0.3)
 	streets.pause(true)
+
+
+## Five against five on the pitch.
+func _five_a_side() -> void:
+	var player: CharacterBody3D = main.player
+	var football: Node3D = main.football
+	main.streets.pause(true)
+	if main.driving:
+		main.toggle_car()
+	player.global_position = Vector3(-145.0, 0.2, -50.0)
+	await _frames(30)
+	_check("a match is offered on the pitch", main.controls._match_label == "5 על 5")
+	var button: Vector2 = main.controls._match_rect().get_center()
+	_touch(2, button, true)
+	_touch(2, button, false)
+	await _frames(20)
+	_check("ten players take the pitch", football.active and football.men.size() == 10 and not player.visible)
+	_check("with the ball the buttons shoot, pass and send through", football.buttons() == ["בעיטה", "מסירה", "עומק"]
+		and football.owner_of_ball == football.controlled)
+	await _shot("58_kickoff")
+	football.restart()
+	await _frames(1)
+	var passer: int = football.controlled
+	var pass_at: Vector2 = main.controls._extra_center(0)
+	_touch(2, pass_at, true)
+	_touch(2, pass_at, false)
+	for i in 3:
+		await physics_frame
+	_check("the pass button sends the ball away", football.owner_of_ball != passer)
+	var arrived: bool = await _until(func() -> bool:
+		return football.owner_of_ball >= 0 and football.owner_of_ball != passer, 240)
+	_check("another player takes it, and yours is the one with the ball when it is yours", arrived
+		and (football.men[football.owner_of_ball].team != 0 or football.controlled == football.owner_of_ball))
+	football.restart()
+	await _frames(2)
+	var shooter: int = football.controlled
+	football.men[shooter].node.position = Vector3(-145.0, 0, -82.0)
+	football.men[shooter].node.rotation.y = 0.0
+	for j in 10:
+		if j != shooter and j != 5:
+			football.men[j].node.position = Vector3(-135.0 + j, 0, -30.0)
+	await _frames(1)
+	football.press("בעיטה", Vector2.ZERO)
+	for i in 40:
+		await physics_frame
+	var built: float = football.power()
+	football.release("בעיטה", Vector2.ZERO)
+	_check("holding the button builds up a shot (%.2f)" % built, built > 0.5 and football.owner_of_ball != shooter)
+	football._kickoff(1)
+	var from: Array = football.men.map(func(m: Dictionary) -> Vector3: return m.node.position)
+	for i in 300:
+		await physics_frame
+	var ran := 0
+	for i in range(5, 10):
+		if (football.men[i].node.position as Vector3).distance_to(from[i]) > 3.0:
+			ran += 1
+	_check("the other side plays on its own (%d moving)" % ran, ran >= 3)
+	football._kickoff(0)
+	await _frames(1)
+	football.owner_of_ball = -1
+	football._pos = Vector3(-145.0, 0.3, -93.8)
+	football._vel = Vector3(0, 0, -20.0)
+	football.men[5].node.position = Vector3(-135.0, 0, -90.0)
+	football._no_catch[5] = 1.0
+	var goals: int = football.score[0]
+	for i in 4:
+		await physics_frame
+	_check("a ball over the line between the posts is a goal", football.score[0] == goals + 1)
+	football.clock = 0.05
+	football._wait = 0.0
+	await _frames(5)
+	_check("time up ends the match", football.over and football.buttons() == ["שוב"])
+	await _shot("59_match_over")
+	_touch(2, button, true)
+	_touch(2, button, false)
+	await _frames(20)
+	_check("leaving gives you back your own legs", not football.active and player.visible
+		and player.global_position.distance_to(Vector3(-145.0, 0.0, -50.0)) < 1.0)

@@ -6,6 +6,7 @@ extends Control
 signal action_pressed
 signal action_released
 signal match_pressed
+signal extra_pressed(name: String)
 signal voice_pressed
 signal look_dragged(relative: Vector2)
 ## Pinch or mouse wheel: above 1 moves the camera away, below 1 closer.
@@ -61,6 +62,9 @@ var _talking := false
 ## The finger holding the action button, and the match button's words.
 var _action_finger := -1
 var _match_label := ""
+## Further buttons above the two usual ones, and the strength of a shot.
+var _extra: Array = []
+var _power := 0.0
 ## Shown on the voice switch; main.gd keeps it in step with the saved choice.
 var voice_muted := false
 var _speech := ""
@@ -142,6 +146,21 @@ func _voice_rect() -> Rect2:
 	return Rect2(Vector2(size.x - box.x - 18.0, 72.0), box)
 
 
+## The opening tips are in the way of a match.
+func clear_hints() -> void:
+	_help_time = 0.0
+	_area_time = 0.0
+
+
+func set_extra(labels: Array, power := 0.0) -> void:
+	_extra = labels
+	_power = power
+
+
+func _extra_center(i: int) -> Vector2:
+	return size - ([Vector2(306.0, 300.0), Vector2(112.0, 322.0)][i] as Vector2) * _ui()
+
+
 ## "1 על 1" while on the court, "יציאה" during a match; empty to hide it.
 func set_match(label: String) -> void:
 	_match_label = label
@@ -173,6 +192,10 @@ func _input(event: InputEvent) -> void:
 				voice_pressed.emit()
 			elif not _match_label.is_empty() and _match_rect().has_point(pos):
 				match_pressed.emit()
+			elif _extra.size() > 0 and pos.distance_to(_extra_center(0)) <= BUTTON_RADIUS * _ui():
+				extra_pressed.emit(_extra[0])
+			elif _extra.size() > 1 and pos.distance_to(_extra_center(1)) <= BUTTON_RADIUS * _ui():
+				extra_pressed.emit(_extra[1])
 			elif (_driving or _near_car or _can_talk or _has_ball) and pos.distance_to(_car_center()) <= BUTTON_RADIUS * _ui() * 1.15:
 				_action_finger = event.index
 				action_pressed.emit()
@@ -298,6 +321,13 @@ func _draw() -> void:
 	plate.bg_color = Color(0.07, 0.05, 0.06, 0.62)
 	plate.set_corner_radius_all(14)
 	draw_style_box(plate, voice)
+	for i in _extra.size():
+		_button(_extra_center(i), _extra[i], false)
+	if _power > 0.0:
+		var bar := Rect2(_car_center() + Vector2(-70.0, -BUTTON_RADIUS * _ui() - 30.0), Vector2(140.0, 16.0))
+		draw_rect(bar, Color(0.05, 0.05, 0.05, 0.75))
+		draw_rect(Rect2(bar.position + Vector2(2, 2), Vector2((bar.size.x - 4) * _power, bar.size.y - 4)),
+			Color(1.0, 0.85, 0.2) if _power < 0.75 else Color(1.0, 0.35, 0.15))
 	if not _match_label.is_empty():
 		var go := _match_rect()
 		var panel := StyleBoxFlat.new()

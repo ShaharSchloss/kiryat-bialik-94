@@ -14,6 +14,7 @@ const BallGame := preload("res://scripts/ball_game.gd")
 const Basketball := preload("res://scripts/basketball.gd")
 const StreetLife := preload("res://scripts/street_life.gd")
 const Impacts := preload("res://scripts/impacts.gd")
+const Football := preload("res://scripts/football.gd")
 
 ## Written by tools/osm_to_map.py. Without it the hand-built ORT campus is used.
 const MAP_PATH := "res://map/area.json"
@@ -31,6 +32,9 @@ var world: Node3D
 var match_ball: Node
 var streets: Node3D
 var impacts: Node
+## The five-a-side match on the pitch.
+var football: Node3D
+var _walk_back := Vector3.ZERO
 var students: Node3D
 var talk: Node
 var game: Node
@@ -63,6 +67,9 @@ func _ready() -> void:
 		match_ball.name = "Basketball"
 		match_ball.students = students
 		add_child(match_ball)
+		football = Football.new()
+		football.name = "Football"
+		add_child(football)
 
 	player = Player.new()
 	player.name = "Player"
@@ -120,6 +127,7 @@ func _ready() -> void:
 	layer.add_child(controls)
 	controls.action_pressed.connect(act)
 	controls.action_released.connect(action_ended)
+	controls.extra_pressed.connect(press_extra)
 	controls.match_pressed.connect(toggle_match)
 	controls.look_dragged.connect(camera_rig.add_look)
 	controls.zoomed.connect(camera_rig.zoom_by)
@@ -174,7 +182,9 @@ func can_enter_car() -> bool:
 ## The one action button: kick or shoot with the ball, else talk to whoever is
 ## closest, else the vehicle.
 func act() -> void:
-	if match_ball and match_ball.active:
+	if football and football.active:
+		football.press(football.buttons()[0], controls.move_vector())
+	elif match_ball and match_ball.active:
 		match_ball.press()
 	elif game and game.holding:
 		game.strike(player)
@@ -190,7 +200,14 @@ func toggle_voice() -> void:
 		controls.voice_muted = talk.muted
 
 
+func press_extra(name: String) -> void:
+	if football and football.active:
+		football.press(name, controls.move_vector())
+
+
 func action_ended() -> void:
+	if football:
+		football.release("בעיטה", controls.move_vector())
 	if match_ball:
 		match_ball.release()
 
@@ -230,14 +247,63 @@ func reset_car() -> void:
 		camera_rig.yaw = spot.yaw
 
 
-## The "one against one" and "leave" button, and "fix the car" while driving.
+func start_football() -> void:
+	if talk:
+		talk.stop()
+	game.stop()
+	for person in students.take_players(0):
+		person.root.visible = false
+	students.ball_of(0).visible = false
+	_walk_back = player.global_position
+	player.set_enabled(false)
+	football.start()
+	controls.clear_hints()
+
+
+func stop_football() -> void:
+	football.stop()
+	for person in students.take_players(0):
+		person.root.visible = true
+	students.release_players(0)
+	students.ball_of(0).visible = true
+	player.set_enabled(true)
+	player.global_position = _walk_back
+	camera_rig.yaw = player.rotation.y
+	controls.set_extra([])
+
+
+## The match from the broadcast seat.
+func _play_football(delta: float) -> void:
+	football.update(controls.move_vector(), controls.sprint_held(), delta)
+	var view: Array = football.camera(camera_rig.zoom)
+	camera_rig.watch(view[0], view[1], delta, 48.0)
+	var man: Node3D = football.men[football.controlled].node
+	controls.set_view(man.position, man.rotation.y, PI * 0.5)
+	controls.set_state(false, false)
+	controls.set_talk(false, false, "", Vector2(-1, -1))
+	var offered: Array = football.buttons()
+	controls.set_game(true, offered[0], football.score_text(), football.flash)
+	controls.set_extra(offered.slice(1), football.power())
+	controls.set_match("יציאה")
+	var dots := PackedVector2Array()
+	for other in football.men:
+		dots.append(Vector2(other.node.position.x, other.node.position.z))
+	controls.set_others(dots, Vector2(car.global_position.x, car.global_position.z), 0.0)
+	_listener = -1
+
+
+## The "start a match" and "leave" button, and "fix the car" while driving.
 func toggle_match() -> void:
 	if driving:
 		reset_car()
 		return
-	if match_ball.active:
+	if football.active:
+		stop_football()
+	elif match_ball.active:
 		match_ball.stop()
 		camera_rig.yaw = player.rotation.y
+	elif not driving and game.sport == BallGame.FOOTBALL:
+		start_football()
 	elif not driving and game.sport == BallGame.BASKETBALL:
 		if talk:
 			talk.stop()
@@ -345,6 +411,10 @@ func _is_free(spot: Vector3) -> bool:
 
 func _physics_process(delta: float) -> void:
 	var move: Vector2 = controls.move_vector()
+	if football and football.active:
+		car.drive(0.0, 0.0, false, delta)
+		_play_football(delta)
+		return
 	if match_ball and match_ball.active:
 		car.drive(0.0, 0.0, false, delta)
 		_play_match(move, delta)
@@ -375,7 +445,14 @@ func _physics_process(delta: float) -> void:
 			_listener = -1
 		controls.set_game(game.holding, game.label(), game.score_text(), game.flash)
 		var fix: bool = driving and car.damage > 0.05 and absf(car.forward_speed()) < 1.5
-		controls.set_match("תקן רכב" if fix else ("1 על 1" if game.sport == BallGame.BASKETBALL and not driving else ""))
+		var offer := ""
+		if fix:
+			offer = "תקן רכב"
+		elif not driving and game.sport == BallGame.BASKETBALL:
+			offer = "1 על 1"
+		elif not driving and game.sport == BallGame.FOOTBALL:
+			offer = "5 על 5"
+		controls.set_match(offer)
 	if talk:
 		talk.update(player.global_position, delta)
 		var anchor := Vector2(-1, -1)

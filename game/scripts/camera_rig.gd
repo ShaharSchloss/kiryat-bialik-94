@@ -58,7 +58,8 @@ func snap_to(target: Node3D, new_yaw: float) -> void:
 
 
 ## The fixed view of a match: from `from`, looking at `at`.
-func watch(from: Vector3, at: Vector3, delta: float) -> void:
+func watch(from: Vector3, at: Vector3, delta: float, angle := 70.0) -> void:
+	_camera.fov = angle
 	var size := get_viewport().get_visible_rect().size
 	_camera.keep_aspect = Camera3D.KEEP_WIDTH if size.y > size.x else Camera3D.KEEP_HEIGHT
 	_arm.spring_length = 0.0
@@ -77,6 +78,7 @@ func follow(target: Node3D, delta: float, is_car: bool) -> void:
 	var usual := (5.0 if bike else 6.8) if is_car else 4.2
 	var wanted := maxf(usual * zoom, 4.2 if is_car and not bike else 2.2)
 	_arm.spring_length = lerpf(_arm.spring_length, wanted, 6.0 * delta)
+	_camera.fov = 70.0
 	if is_car and _idle > 1.5 and absf(target.forward_speed()) > 1.0:
 		yaw = lerp_angle(yaw, target.rotation.y, 2.5 * delta)
 	var goal := target.global_position + Vector3(0, 1.9 if is_car else 1.6, 0)
