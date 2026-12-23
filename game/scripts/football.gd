@@ -43,6 +43,9 @@ var _restart := {}  # {team, at, keeper}
 var _flash_left := 0.0
 var _charging := -1.0
 var _switch_wait := 0.0
+## After a kick-off or a restart the other side stands off for a moment.
+var _calm := 0.0
+var _calm_team := YOURS
 var _rng := RandomNumberGenerator.new()
 var _marker: MeshInstance3D
 var _built := false
@@ -190,6 +193,8 @@ func _kickoff(team: int) -> void:
 		Character.swing(man.parts, 0.0, 0.0)
 	owner_of_ball = (0 if team == YOURS else 5) + 4
 	controlled = 4
+	_calm = 2.5
+	_calm_team = team
 
 
 # ---------------------------------------------------------------- the buttons
@@ -301,6 +306,7 @@ func _shoot(index: int, strength: float, lean: float) -> void:
 func _release_ball(index: int, velocity: Vector3) -> void:
 	owner_of_ball = -1
 	_vel = velocity
+	_calm = 0.0
 	_last_team = men[index].team
 	_no_catch[index] = 0.5
 
@@ -392,6 +398,8 @@ func _plan(i: int, delta: float) -> Array:
 	var holder: int = owner_of_ball
 	if holder == i:
 		return _carry(i, delta)
+	if _calm > 0.0 and team != _calm_team:
+		return [node.position, 0.0]
 	var shape: Array = SHAPE[man.slot]
 	var home := _spot(team, shape[0], shape[1])
 	# The whole side moves with the ball.
@@ -532,6 +540,8 @@ func _ball_step(delta: float) -> void:
 			var other: Dictionary = men[j]
 			if other.team == man.team or other.keeper or j == controlled or other.busy > 0.0 or man.keeper:
 				continue
+			if _calm > 0.0 and other.team != _calm_team:
+				continue
 			var keen := 2.4 if other.team == THEIRS else 0.8
 			if (other.node.position as Vector3).distance_to(_pos) < 1.7 and _rng.randf() < keen * delta:
 				_tackle(j)
@@ -646,6 +656,8 @@ func _resume() -> void:
 	men[taker].think = 0.9
 	owner_of_ball = taker
 	_restart = {}
+	_calm = 1.5
+	_calm_team = team
 
 
 # ---------------------------------------------------------------- each frame
@@ -655,6 +667,7 @@ func update(stick: Vector2, sprint: bool, delta: float) -> void:
 	if _flash_left <= 0.0:
 		flash = ""
 	_switch_wait -= delta
+	_calm -= delta
 	for key in _no_catch.keys():
 		_no_catch[key] -= delta
 		if _no_catch[key] <= 0.0:
