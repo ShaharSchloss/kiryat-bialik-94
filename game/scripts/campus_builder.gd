@@ -71,6 +71,7 @@ var _hood: RefCounted
 ## The house blocks across Nir Am, whose shadows are only drawn out among them.
 var _street_blocks: Array[MeshInstance3D] = []
 var _street_shadows := false
+var _flags: Array[MeshInstance3D] = []
 
 
 func build() -> void:
@@ -303,6 +304,26 @@ func _cyl(radius: float, height: float, pos: Vector3, mat: String, layer := 0, t
 func _card(mat: String, centre: Vector3, right: Vector3, up: Vector3, normal: Vector3,
 		uv := Rect2(0, 0, 1, 1)) -> void:
 	Geo.card(_tool(mat), centre, right, up, normal, uv)
+
+
+## A flag that waves: its own mesh, moved by the shader.
+func _flag(at: Vector3) -> void:
+	var cloth := PlaneMesh.new()
+	cloth.orientation = PlaneMesh.FACE_Z
+	cloth.size = Vector2(1.1, 0.8)
+	cloth.subdivide_width = 18
+	cloth.subdivide_depth = 3
+	var wind := ShaderMaterial.new()
+	wind.shader = preload("res://shaders/flag.gdshader")
+	var mi := MeshInstance3D.new()
+	mi.mesh = cloth
+	mi.material_override = wind
+	mi.position = at
+	mi.custom_aabb = AABB(Vector3(-0.6, -0.55, -0.2), Vector3(1.2, 1.1, 0.4))
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_end = 120.0
+	add_child(mi)
+	_flags.append(mi)
 
 
 ## Soft contact shadow lying just above the ground.
@@ -1143,10 +1164,7 @@ func _courtyard() -> void:
 	for i in 3:
 		var fx := 5.4 + i * 1.7
 		_cyl(0.06, 7.0, Vector3(fx, 3.5, -14.6), "fence", FENCE_LAYER)
-		_b(Vector3(1.1, 0.75, 0.03), Vector3(fx + 0.6, 6.55, -14.6), "frame")
-		for stripe in [6.78, 6.32]:
-			_b(Vector3(1.1, 0.1, 0.045), Vector3(fx + 0.6, stripe, -14.6), "flag_blue")
-		_b(Vector3(0.24, 0.24, 0.05), Vector3(fx + 0.6, 6.55, -14.6), "flag_blue")
+		_flag(Vector3(fx + 0.6, 6.55, -14.6))
 	# Potted bougainvillea.
 	for pot in [[-9.0, -13.5], [1.5, -13.8], [8.6, -13.0], [-17.0, 9.0]]:
 		_cyl(0.3, 0.6, Vector3(pot[0], 0.3, pot[1]), "terracotta", FENCE_LAYER, 0.45)
