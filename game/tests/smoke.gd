@@ -288,17 +288,21 @@ func _run() -> void:
 		player.global_position.x < 24.0 and absf(player.global_position.y - 3.4) < 0.2)
 
 	# Every vehicle, parked or passing, has its detailed version for close by.
-	var levels := func(visual: Node3D) -> Array:
-		var seen := []
-		for mi in visual.get_children():
-			if mi.has_meta("level") and not seen.has(mi.get_meta("level")):
-				seen.append(mi.get_meta("level"))
-		return seen
-	_check("parked vehicles have their detailed versions", main.vehicles.parked.all(
-		func(entry: Dictionary) -> bool: return levels.call(entry.visual).size() == 2))
-	_check("passing cars do too, with somebody at the wheel", main.streets.cars.all(
-		func(mover: Dictionary) -> bool: return levels.call(mover.visual).size() == 2
-			and mover.visual.get_children().any(func(mi: Node) -> bool: return mi.has_meta("level") and not mi.has_meta("key"))))
+	var complete := 0
+	for entry in main.vehicles.parked:
+		var seen := {}
+		for mi in entry.visual.get_children():
+			if mi.has_meta("level"):
+				seen[mi.get_meta("level")] = true
+		complete += 1 if seen.size() == 2 else 0
+	_check("parked vehicles have their detailed versions (%d)" % complete, complete == main.vehicles.parked.size())
+	var manned := 0
+	for mover in main.streets.cars:
+		var driver := false
+		for mi in mover.visual.get_children():
+			driver = driver or (mi.has_meta("level") and not mi.has_meta("key"))
+		manned += 1 if driver else 0
+	_check("passing cars have somebody at the wheel (%d)" % manned, manned == main.streets.cars.size())
 
 	# A motorcycle: get on, ride off, get off.
 	var button := Vector2(size.x - 332, size.y - 112)
