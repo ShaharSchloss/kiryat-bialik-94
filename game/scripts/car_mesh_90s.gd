@@ -401,6 +401,31 @@ static func _interior(d: SurfaceTool, s: Dictionary, style: String, cloth: Color
 				Vector3(w, belt - 0.03, back), Vector3(-w, belt - 0.03, back)], Vector3.UP, DARK, PLASTIC)
 
 
+## Somebody at the wheel, seen through the glass of a car that is moving.
+static func driver(style: String, shirt: Color) -> ArrayMesh:
+	var s: Dictionary = STYLES[style]
+	var cowl: float = s.cowl
+	var belt: float = s.belt
+	var seat_z := minf(cowl + 0.98, float(s.back) - 0.30)
+	var lift := 0.09 if style == "pickup" else 0.0
+	var skin := Color(0.62, 0.40, 0.28)
+	var hair := Color(0.07, 0.05, 0.035)
+	var st := Geo.tool()
+	Forms.rounded(st, Vector3(0.40, 0.50, 0.22), Vector3(-0.36, 0.88 + lift, seat_z + 0.15), 0.09, shirt, PLASTIC,
+		Basis(Vector3.RIGHT, 0.14))
+	Forms.rounded(st, Vector3(0.09, 0.09, 0.09), Vector3(-0.36, 1.14 + lift, seat_z + 0.16), 0.03, skin, PLASTIC)
+	Forms.rounded(st, Vector3(0.18, 0.22, 0.20), Vector3(-0.36, 1.23 + lift, seat_z + 0.13), 0.085, skin, PLASTIC)
+	Forms.rounded(st, Vector3(0.195, 0.10, 0.215), Vector3(-0.36, 1.305 + lift, seat_z + 0.145), 0.048, hair, PLASTIC)
+	for side in [-1.0, 1.0]:
+		var shoulder := Vector3(-0.36 + side * 0.21, 1.05 + lift, seat_z + 0.15)
+		var elbow := Vector3(-0.36 + side * 0.26, 0.86 + lift, seat_z - 0.10)
+		var hand := Vector3(-0.36 + side * 0.15, belt + 0.02, cowl + 0.40)
+		Forms.tube(st, PackedVector3Array([shoulder, elbow]), 0.055, 6, shirt, PLASTIC)
+		Forms.tube(st, PackedVector3Array([elbow, hand]), 0.038, 6, shirt, PLASTIC)
+		Forms.rounded(st, Vector3(0.07, 0.07, 0.07), hand, 0.03, skin, PLASTIC)
+	return st.commit()
+
+
 # ---------------------------------------------------------------- the trimmings
 
 ## A dark seam lying on the body at z, over the given section points.

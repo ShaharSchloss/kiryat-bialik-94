@@ -2,8 +2,8 @@ extends CharacterBody3D
 ## Arcade vehicle: a saloon, a trail bike or a scooter. Throttle, speed-dependent
 ## steering, lateral grip and handbrake drift.
 
-const CarMesh := preload("res://scripts/car_mesh.gd")
-const TwoWheelers := preload("res://scripts/two_wheelers.gd")
+const Fleet := preload("res://scripts/fleet.gd")
+const Bikes := preload("res://scripts/bike_90s.gd")
 const Character := preload("res://scripts/character.gd")
 const Dents := preload("res://scripts/dents.gd")
 
@@ -20,11 +20,12 @@ const STATS := {
 const BRAKE := 20.0
 const DRAG := 3.0
 
-## {kind, paint, accent, square}; set before the node enters the tree.
+## {kind, paint, accent, square, style}; set before the node enters the tree.
 var spec := {"kind": "car", "paint": "car_red"}
 var active := false
 var _visual: Node3D
 var _rider: Node3D
+var _driver: MeshInstance3D
 var _wheels: Array[Node3D] = []
 var _radius: Array[float] = []
 var _front: Array[Node3D] = []
@@ -59,9 +60,13 @@ func _ready() -> void:
 
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(0.6, 1.0, 1.8) if two_wheels() else Vector3(1.8, 1.2, 4.0)
-	shape.shape = box
+	box.size = Vector3(0.6, 1.0, 1.8)
 	shape.position.y = 0.75
+	if not two_wheels():
+		var ends := Fleet.car_ends(Fleet.style(spec))
+		box.size = Vector3(1.8, 1.2, ends.y - ends.x - 0.2)
+		shape.position.z = (ends.x + ends.y) * 0.5
+	shape.shape = box
 	add_child(shape)
 	# Thin skid under the body so the vehicle rests on the ground.
 	var skid := CollisionShape3D.new()
@@ -73,8 +78,10 @@ func _ready() -> void:
 
 	_visual = Node3D.new()
 	add_child(_visual)
-	var mats := CarMesh.materials()
-	_tail_mat = mats["car_tail"]
+	var mats: Dictionary = Fleet.materials().duplicate()
+	# Its own tail lamps, which light when it brakes.
+	_tail_mat = (mats["car_tail"] as StandardMaterial3D).duplicate()
+	mats["car_tail"] = _tail_mat
 	_tail_mat.emission_enabled = true
 	_tail_mat.emission = Color(1.0, 0.05, 0.02)
 	_tail_mat.emission_energy_multiplier = 0.4
@@ -85,32 +92,42 @@ func _ready() -> void:
 
 
 func _build_car(mats: Dictionary) -> void:
-	var body := CarMesh.body(spec.paint)
+	var kind := Fleet.style(spec)
+	var body := Fleet.car_body(kind, 0)
 	for key in body:
 		var mi := MeshInstance3D.new()
 		mi.mesh = body[key]
-		mi.material_override = mats[key]
+		mi.material_override = mats[Fleet.colour(spec, key)]
 		_visual.add_child(mi)
 		_body_parts.append(mi)
 		_body_meshes.append(body[key])
 	damage = spec.get("damage", 0.0)
 	_show_dents()
-	var wheel := CarMesh.wheel()
-	for side in [-1.0, 1.0]:
-		for z in [-CarMesh.WHEEL_Z, CarMesh.WHEEL_Z]:
-			var pivot := Node3D.new()
-			pivot.position = Vector3(CarMesh.WHEEL_X * side, CarMesh.WHEEL_R, z)
-			_visual.add_child(pivot)
-			var spin := Node3D.new()
-			pivot.add_child(spin)
-			_attach(spin, wheel, mats)
-			_wheels.append(spin)
-			_radius.append(CarMesh.WHEEL_R)
-			if z < 0:
-				_front.append(pivot)
+	var wheel := Fleet.car_wheel(kind, 0)
+	for at in Fleet.car_wheel_places(kind):
+		var pivot := Node3D.new()
+		pivot.position = at.origin
+		_visual.add_child(pivot)
+		var spin := Node3D.new()
+		pivot.add_child(spin)
+		var mi := MeshInstance3D.new()
+		mi.mesh = wheel
+		mi.material_override = mats["car_detail"]
+		mi.basis = at.basis
+		spin.add_child(mi)
+		_wheels.append(spin)
+		_radius.append(at.origin.y)
+		if at.origin.z < 0:
+			_front.append(pivot)
+
+	_driver = MeshInstance3D.new()
+	_driver.mesh = Fleet.driver(kind, 1)
+	_driver.material_override = mats["car_detail"]
+	_driver.visible = false
+	_visual.add_child(_driver)
 
 	_headlight = SpotLight3D.new()
-	_headlight.position = Vector3(0, 0.85, -2.2)
+	_headlight.position = Vector3(0, 0.85, Fleet.car_ends(kind).x - 0.1)
 	_headlight.rotation.x = deg_to_rad(-8.0)
 	_headlight.spot_range = 24.0
 	_headlight.spot_angle = 34.0
@@ -121,15 +138,17 @@ func _build_car(mats: Dictionary) -> void:
 
 
 func _build_bike(mats: Dictionary) -> void:
-	_attach(_visual, TwoWheelers.make(spec, false), mats)
-	for info in TwoWheelers.wheels(spec.kind == "scooter", spec.get("square", false)):
+	var frame := Fleet.bike_frame(spec)
+	for key in frame:
+		_attach(_visual, frame[key], mats[Fleet.colour(spec, key)])
+	for info in Bikes.wheels(spec):
 		var spin := Node3D.new()
 		spin.position = Vector3(0, info[1], info[0])
 		_visual.add_child(spin)
 		var hub := Node3D.new()
 		hub.position.y = -info[1]
 		spin.add_child(hub)
-		_attach(hub, TwoWheelers.wheel(info[1], info[2]), mats)
+		_attach(hub, Fleet.bike_wheel(info), mats["car_detail"])
 		_wheels.append(spin)
 		_radius.append(info[1])
 
@@ -147,12 +166,11 @@ func _build_bike(mats: Dictionary) -> void:
 	_visual.add_child(_rider)
 
 
-func _attach(parent: Node3D, parts: Dictionary, mats: Dictionary) -> void:
-	for key in parts:
-		var mi := MeshInstance3D.new()
-		mi.mesh = parts[key]
-		mi.material_override = mats[key]
-		parent.add_child(mi)
+func _attach(parent: Node3D, mesh: ArrayMesh, material: Material) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = material
+	parent.add_child(mi)
 
 
 func _show_dents() -> void:
@@ -276,6 +294,8 @@ func drive(throttle: float, steer: float, handbrake: bool, delta: float) -> void
 			lean = 1.38
 		_visual.rotation.z = lerpf(_visual.rotation.z, lean, clampf(6.0 * delta, 0.0, 1.0))
 		_rider.visible = active
+	else:
+		_driver.visible = active
 	_tail_mat.emission_energy_multiplier = 3.0 if (braking and active) else 0.4
 	if _headlight:
 		_headlight.visible = active and damage < 0.5

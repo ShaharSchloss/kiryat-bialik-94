@@ -78,6 +78,22 @@ static func _spring(st: SurfaceTool, from: Vector3, to: Vector3, radius: float, 
 	_bar(st, [from, to], radius * 0.45, Cars.DARK)
 
 
+## [z, radius, tyre, spokes, knobbed] of the front and rear wheel.
+static func wheels(spec: Dictionary) -> Array:
+	if spec.kind == "scooter":
+		var rugged: bool = spec.get("square", false)
+		var fat := 0.11 if rugged else 0.09
+		return [[-0.62, 0.23, fat, 5, rugged], [0.56, 0.23, fat + 0.008, 5, rugged]]
+	return [[-0.70, 0.34, 0.078, 20, true], [0.68, 0.31, 0.095, 20, true]]
+
+
+## One wheel on its own, standing on y = 0 at z = 0 (to be spun when ridden).
+static func wheel(info: Array) -> ArrayMesh:
+	var st := Geo.tool()
+	_wheel(st, 0.0, info[1], info[2], info[3], info[4])
+	return st.commit()
+
+
 ## Tyre, rim, spokes and hub of a wheel at (0, r, z).
 static func _wheel(st: SurfaceTool, z: float, r: float, tyre: float, spokes: int, knobbed: bool) -> void:
 	var at := Vector3(0, r, z)
@@ -160,10 +176,7 @@ static func _number(st: SurfaceTool, at: Vector3, number: String) -> void:
 
 static func _scooter(paint: SurfaceTool, d: SurfaceTool, tail: SurfaceTool, rugged: bool, number: String) -> void:
 	var into := [paint]
-	var fat := 0.11 if rugged else 0.09
 	var wide := 0.02 if rugged else 0.0
-	_wheel(d, -0.62, 0.23, fat, 5, rugged)
-	_wheel(d, 0.56, 0.23, fat + 0.008, 5, rugged)
 	# Front mudguard over its wheel.
 	var guard: Array = []
 	for k in 9:
@@ -268,8 +281,6 @@ static func _recolour_to_paint(paint: SurfaceTool, scratch: SurfaceTool) -> void
 static func _enduro(paint: SurfaceTool, accent: SurfaceTool, d: SurfaceTool, tail: SurfaceTool, square_lamp: bool,
 		number: String) -> void:
 	var into := [paint]
-	_wheel(d, -0.70, 0.34, 0.078, 20, true)
-	_wheel(d, 0.68, 0.31, 0.095, 20, true)
 	for x in [-0.095, 0.095]:  # fork: stanchions, sliders, gaiters
 		var low := Vector3(x, 0.34, -0.70)
 		var high := Vector3(x, 1.05, -0.425)
@@ -395,9 +406,9 @@ static func _stripe(accent: SurfaceTool, corners: Array, side: float) -> void:
 
 
 ## Meshes by material name. Level 1 is the simple bike of two_wheelers.gd.
-static func make(spec: Dictionary, number := "94-108-52", level := 0) -> Dictionary:
+static func make(spec: Dictionary, with_wheels := true, number := "94-108-52", level := 0) -> Dictionary:
 	if level > 0:
-		return TwoWheelers.make(spec, true)
+		return TwoWheelers.make(spec, with_wheels)
 	var paint := Geo.tool()
 	var accent := Geo.tool()
 	var d := Geo.tool()
@@ -407,6 +418,9 @@ static func make(spec: Dictionary, number := "94-108-52", level := 0) -> Diction
 		_scooter(paint, d, tail, spec.get("square", false), number)
 	else:
 		_enduro(paint, accent, d, tail, spec.get("square", false), number)
+	if with_wheels:
+		for info in wheels(spec):
+			_wheel(d, info[0], info[1], info[2], info[3], info[4])
 	var out := {spec.paint: paint.commit(), "car_detail": d.commit(), "car_tail": tail.commit()}
 	if not scooter:
 		var second: String = spec.get("accent", "car_white")

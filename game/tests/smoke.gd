@@ -287,6 +287,19 @@ func _run() -> void:
 	_check("crosses to building 200 (x %.1f y %.2f)" % [player.global_position.x, player.global_position.y],
 		player.global_position.x < 24.0 and absf(player.global_position.y - 3.4) < 0.2)
 
+	# Every vehicle, parked or passing, has its detailed version for close by.
+	var levels := func(visual: Node3D) -> Array:
+		var seen := []
+		for mi in visual.get_children():
+			if mi.has_meta("level") and not seen.has(mi.get_meta("level")):
+				seen.append(mi.get_meta("level"))
+		return seen
+	_check("parked vehicles have their detailed versions", main.vehicles.parked.all(
+		func(entry: Dictionary) -> bool: return levels.call(entry.visual).size() == 2))
+	_check("passing cars do too, with somebody at the wheel", main.streets.cars.all(
+		func(mover: Dictionary) -> bool: return levels.call(mover.visual).size() == 2
+			and mover.visual.get_children().any(func(mi: Node) -> bool: return mi.has_meta("level") and not mi.has_meta("key"))))
+
 	# A motorcycle: get on, ride off, get off.
 	var button := Vector2(size.x - 332, size.y - 112)
 	player.global_position = Vector3(52.0, 0.2, 28.0)

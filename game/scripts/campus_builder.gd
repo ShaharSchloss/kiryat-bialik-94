@@ -1581,12 +1581,13 @@ func _two_wheelers() -> void:
 	_solid(rack, Transform3D(Basis(), Vector3(28.0, 0.6, fz)), FENCE_LAYER)
 
 
-## Saloons of the period, parked along the school side. All can be driven.
+## Cars of the period, parked along the school side. All can be driven.
 func _parked_cars() -> void:
 	var paints := ["car_white", "car_blue", "car_beige", "car_green", "car_white"]
+	var styles := ["saloon", "wagon", "hatch", "saloon", "pickup", "hatch", "saloon", "wagon", "hatch"]
 	var i := 0
 	for x in [-38.0, -31.0, 1.5, 9.5, 16.0, 22.0, 28.0, 49.0, 56.0]:
-		map_vehicles.append({"kind": "car", "paint": paints[i % paints.size()],
+		map_vehicles.append({"kind": "car", "paint": paints[i % paints.size()], "style": styles[i],
 			"pos": Vector3(x, 0.0, CARS_Z), "yaw": PI * 0.5, "id": 1 + i})
 		i += 1
 

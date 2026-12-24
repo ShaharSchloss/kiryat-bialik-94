@@ -605,13 +605,14 @@ func _furniture() -> void:
 	for p in [Vector2(-3.4, 66.0), Vector2(-14.6, 180.0), Vector2(70.4, 130.0), Vector2(30.0, 110.6), Vector2(-50.0, 250.2)]:
 		_chunk(p.y)
 		w._bin(p.x, p.y)
-	# Saloons left at the kerb; like the others they can be driven.
+	# Cars left at the kerb; like the others they can be driven.
 	var parked := [["car_white", Vector2(-4.7, 66.0), 0.0], ["car_blue", Vector2(-12.4, 160.0), PI],
 		["car_beige", Vector2(-6.7, 300.0), 0.0], ["car_green", Vector2(40.0, 118.1), PI * 0.5],
 		["car_red", Vector2(-52.0, 251.6), -PI * 0.5], ["car_blue", Vector2(34.0, 435.9), PI * 0.5 + 0.112]]
+	var styles := ["hatch", "saloon", "pickup", "wagon", "saloon", "hatch"]
 	for i in parked.size():
 		var p: Vector2 = parked[i][1]
-		w.map_vehicles.append({"kind": "car", "paint": parked[i][0], "pos": Vector3(p.x, 0.0, p.y),
+		w.map_vehicles.append({"kind": "car", "paint": parked[i][0], "style": styles[i], "pos": Vector3(p.x, 0.0, p.y),
 			"yaw": parked[i][2], "id": 40 + i})
 
 

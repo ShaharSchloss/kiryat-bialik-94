@@ -38,6 +38,7 @@ const EDGES := [["west", "hagana"], ["hagana", "hermon"], ["hermon", "galil"], [
 	["golan_galil", "golan_hermon"], ["golan_hermon", "golan_hagana"]]
 
 const CAR_PAINTS := ["car_white", "car_blue", "car_beige", "car_green", "car_red"]
+const CAR_STYLES := ["saloon", "hatch", "wagon", "saloon", "pickup", "hatch"]
 const SAYINGS := ["ילדים, לאכול!", "מי חנה על המדרכה?", "תסגור את הדוד!", "יש חלב בבית?", "ארטיק, ארטיק!"]
 
 var students: Node3D
@@ -79,7 +80,7 @@ func _ready() -> void:
 		if ResourceLoader.exists(path):
 			_sounds[name] = load(path)
 	for i in CARS:
-		cars.append(_make_car(CAR_PAINTS[i % CAR_PAINTS.size()]))
+		cars.append(_make_car(CAR_PAINTS[i % CAR_PAINTS.size()], CAR_STYLES[i % CAR_STYLES.size()]))
 	for i in RIDERS:
 		riders.append(_make_rider(RIDER_KINDS[i % RIDER_KINDS.size()], i))
 	for i in WALKERS:
@@ -204,23 +205,9 @@ func _spot(far_enough: float, not_beyond := FAR * 0.8) -> Dictionary:
 
 # ---------------------------------------------------------------- traffic
 
-## One merged mesh per material, so a passing car costs few draw calls.
-func _car_body(paint: String) -> Node3D:
-	var tools := {}
-	for part in vehicles._parts({"kind": "car", "paint": paint}):
-		if not tools.has(part[0]):
-			tools[part[0]] = Geo.tool()
-		(tools[part[0]] as SurfaceTool).append_from(part[1], 0, part[2])
-	var mats := CarMesh.materials()
-	var visual := Node3D.new()
-	for key in tools:
-		var mi := MeshInstance3D.new()
-		mi.mesh = (tools[key] as SurfaceTool).commit()
-		mi.material_override = mats[key]
-		mi.visibility_range_end = 100.0
-		# The blob under it stands for its shadow.
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		visual.add_child(mi)
+## A passing car, with its driver.
+func _car_body(spec: Dictionary, who: int) -> Node3D:
+	var visual: Node3D = vehicles.dress(spec, 100.0, who)
 	visual.add_child(_shadow(2.8, 5.4))
 	return visual
 
@@ -237,7 +224,7 @@ func _shadow(width: float, length: float) -> MeshInstance3D:
 	return mi
 
 
-func _make_car(paint: String) -> Dictionary:
+func _make_car(paint: String, style: String) -> Dictionary:
 	var body := AnimatableBody3D.new()
 	body.collision_layer = 1
 	body.collision_mask = 0
@@ -248,11 +235,11 @@ func _make_car(paint: String) -> Dictionary:
 	shape.shape = box
 	shape.position.y = 0.8
 	body.add_child(shape)
-	var visual := _car_body(paint)
+	_drivers += 1
+	var visual := _car_body({"kind": "car", "paint": paint, "style": style}, _drivers)
 	body.add_child(visual)
 	add_child(body)
-	_drivers += 1
-	return {"node": body, "visual": visual, "kind": "car", "paint": paint, "driver": _drivers,
+	return {"node": body, "visual": visual, "kind": "car", "paint": paint, "style": style, "driver": _drivers,
 		"cruise": _rng.randf_range(6.0, 9.0), "speed": 0.0,
 		"from": "", "to": "", "target": Vector2.ZERO, "honked": 0.0, "stuck": 0.0, "junction": ""}
 
@@ -268,18 +255,22 @@ func _make_rider(kind: String, index: int) -> Dictionary:
 	shape.shape = box
 	shape.position.y = 0.8
 	node.add_child(shape)
-	var visual := Node3D.new()
-	node.add_child(visual)
-	var mats := CarMesh.materials()
 	var spec := {"kind": kind, "paint": ["car_red", "car_green", "car_blue"][index % 3], "accent": "car_white", "square": index == 0}
-	var parts: Dictionary = TwoWheelers.bicycle(spec.paint) if kind == "bicycle" else TwoWheelers.make(spec, true)
-	for key in parts:
-		var mi := MeshInstance3D.new()
-		mi.mesh = parts[key]
-		mi.material_override = mats[key]
-		mi.visibility_range_end = 70.0
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		visual.add_child(mi)
+	var visual: Node3D
+	if kind == "bicycle":
+		visual = Node3D.new()
+		var mats := CarMesh.materials()
+		var parts := TwoWheelers.bicycle(spec.paint)
+		for key in parts:
+			var mi := MeshInstance3D.new()
+			mi.mesh = parts[key]
+			mi.material_override = mats[key]
+			mi.visibility_range_end = 70.0
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			visual.add_child(mi)
+	else:
+		visual = vehicles.dress(spec, 70.0)
+	node.add_child(visual)
 	visual.add_child(_shadow(0.9, 2.2))
 	add_child(node)
 	var mover := {"node": node, "visual": visual, "rider": {}, "kind": kind, "spec": spec,
@@ -318,11 +309,10 @@ func _respawn_mover(mover: Dictionary) -> void:
 	_release(mover)
 	mover.stopped = 0.0
 	# A wreck left behind comes back mended.
+	if mover.has("dents"):
+		vehicles.remesh(mover.visual, {"kind": "car", "paint": mover.paint, "style": mover.style})
 	mover.erase("dents")
 	mover.erase("hurt")
-	for mi in (mover.visual as Node3D).get_children():
-		if mi.has_meta("whole"):
-			mi.mesh = mi.get_meta("whole")
 	mover.from = spot.from
 	mover.to = spot.to
 	var offset: float = _lane_offset(spot.from, spot.to) if mover.kind == "car" else 2.35
@@ -384,16 +374,10 @@ func dent(mover: Dictionary, from: Vector3, speed: float) -> void:
 	var at: Vector3 = node.to_local(from)
 	at = Vector3(clampf(at.x, -0.95, 0.95), 0.75, clampf(at.z, -2.15, 2.15))
 	mover.hurt = minf(mover.get("hurt", 0.0) + speed * 0.04, 1.0)
-	for mi in (mover.visual as Node3D).get_children():
-		if mi is MeshInstance3D and mi.mesh is ArrayMesh and mi.material_override != vehicles._mats["blob"]:
-			if not mi.has_meta("whole"):
-				mi.set_meta("whole", mi.mesh)
-			var dents: Dictionary = {"dents": mover.get("dents", [])}
-			Dents.add(dents, at, -Vector3(at.x, 0, at.z * 0.55), speed * 0.022)
-			mi.mesh = Dents.apply(mi.get_meta("whole"), dents.dents)
-	var spec := {"dents": mover.get("dents", [])}
+	var spec := {"kind": "car", "paint": mover.paint, "style": mover.style, "dents": mover.get("dents", [])}
 	Dents.add(spec, at, -Vector3(at.x, 0, at.z * 0.55), speed * 0.022)
 	mover.dents = spec.dents
+	vehicles.remesh(mover.visual, spec)
 
 
 func _skid(mover: Dictionary, delta: float) -> bool:
@@ -442,7 +426,8 @@ func _drive(mover: Dictionary, delta: float) -> void:
 		mover.waited = mover.get("waited", 0.0) + delta
 	elif beside > 6.0:
 		mover.waited = 0.0
-	if _blocked(mover, forward, 3.4 + mover.speed * 0.7):
+	# A car is long: it has to stop sooner than a two-wheeler.
+	if _blocked(mover, forward, (4.7 if mover.kind == "car" else 3.4) + mover.speed * 0.7):
 		want = 0.0
 		mover.stuck += delta
 		if mover.stuck > 1.6 and mover.honked <= 0.0 and mover.kind == "car" and at.distance_to(_focus()) < 16.0:
@@ -762,7 +747,8 @@ func take(mover: Dictionary) -> Dictionary:
 	_taken += 1
 	var got := {"pos": node.position, "yaw": node.rotation.y}
 	if mover.kind == "car":
-		got.spec = {"kind": "car", "paint": mover.paint, "dents": mover.get("dents", []).duplicate(),
+		got.spec = {"kind": "car", "paint": mover.paint, "style": mover.style,
+			"dents": mover.get("dents", []).duplicate(),
 			"damage": mover.get("hurt", 0.0) * 0.5}
 		var driver := Character.make(students.make_look(true, mover.driver), true)
 		Character.set_range(driver, 60.0)
