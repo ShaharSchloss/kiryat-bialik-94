@@ -402,6 +402,14 @@ func _pick_up() -> void:
 
 
 func _fly(delta: float) -> void:
+	# Worked out in sixtieths whatever the tick rate, so that a kick or a shot
+	# flies as it always did.
+	var steps := maxi(ceili(delta * 60.0 - 0.01), 1)
+	for i in steps:
+		_flight(delta / steps)
+
+
+func _flight(delta: float) -> void:
 	var before := _pos
 	_vel.y -= GRAVITY * delta
 	_pos += _vel * delta

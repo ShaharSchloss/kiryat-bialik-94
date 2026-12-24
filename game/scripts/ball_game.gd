@@ -205,30 +205,36 @@ func _free(player: Node3D, delta: float) -> void:
 			_no_catch = 0.0
 		return
 
-	var before := _pos
-	_vel.y -= GRAVITY * delta
-	_pos += _vel * delta
-	var floor_y: float = RADIUS[sport] + 0.02
-	if _pos.y < floor_y:
-		_pos.y = floor_y
-		if _vel.y < -1.2:
-			_vel.y = -_vel.y * 0.55
+	# Worked out in sixtieths whatever the tick rate, so that a kick or a shot
+	# flies as it always did.
+	var steps := maxi(ceili(delta * 60.0 - 0.01), 1)
+	var step := delta / steps
+	for i in steps:
+		var before := _pos
+		_vel.y -= GRAVITY * step
+		_pos += _vel * step
+		var floor_y: float = RADIUS[sport] + 0.02
+		if _pos.y < floor_y:
+			_pos.y = floor_y
+			if _vel.y < -1.2:
+				_vel.y = -_vel.y * 0.55
+			else:
+				_vel.y = 0.0
+			var roll := exp(-(1.1 if sport == FOOTBALL else 1.6) * step)
+			_vel.x *= roll
+			_vel.z *= roll
+
+		if sport == FOOTBALL:
+			_keeper(before, step)
 		else:
-			_vel.y = 0.0
-		var roll := exp(-(1.1 if sport == FOOTBALL else 1.6) * delta)
-		_vel.x *= roll
-		_vel.z *= roll
+			_rings(before)
+		_keep_inside()
 
-	if sport == FOOTBALL:
-		_keeper(before, delta)
-	else:
-		_rings(before)
-	_keep_inside()
-
-	# Picked up by the player.
-	if _no_catch <= 0.0 and Vector2(_pos.x - at.x, _pos.z - at.z).length() < 1.05 and _pos.y < at.y + 1.7:
-		holding = true
-		_shot = false
+		# Picked up by the player.
+		if _no_catch <= 0.0 and Vector2(_pos.x - at.x, _pos.z - at.z).length() < 1.05 and _pos.y < at.y + 1.7:
+			holding = true
+			_shot = false
+			return
 
 
 func _keep_inside() -> void:

@@ -551,6 +551,17 @@ func _ball_step(delta: float) -> void:
 			if (other.node.position as Vector3).distance_to(_pos) < 1.7 and _rng.randf() < keen * delta:
 				_tackle(j)
 		return
+	# Worked out in sixtieths whatever the tick rate, so that a kick or a shot
+	# flies as it always did.
+	var steps := maxi(ceili(delta * 60.0 - 0.01), 1)
+	for i in steps:
+		if owner_of_ball >= 0 or _wait > 0.0:
+			break
+		_flight(delta / steps)
+
+
+## A loose ball, one step.
+func _flight(delta: float) -> void:
 	var before := _pos
 	_vel.y -= GRAVITY * delta
 	_pos += _vel * delta
