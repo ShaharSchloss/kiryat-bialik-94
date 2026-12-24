@@ -1068,9 +1068,11 @@ func _taking_rides() -> void:
 		var person: Node3D = streets.ejected[-1].parts.root
 		await _shot("60_taking_%s" % mover.kind)
 		var in_it: bool = await _until(func() -> bool: return main.driving, 150)
-		_check("and you drive off in it", in_it and main.car.spec.paint == paint and main.car.two_wheels() == two)
+		_check("and you drive off in it (in %s, paint %s of %s, two %s, down %s)"
+			% [in_it, main.car.spec.paint, paint, main.car.two_wheels(), player.is_down()],
+			in_it and main.car.spec.paint == paint and main.car.two_wheels() == two)
 		_check("your last one stays where it was", main.vehicles.parked.size() == parked + 1)
-		_check("the traffic gets another far off", (mover.node.position as Vector3).distance_to(main.car.global_position) > 25.0
+		_check("the traffic gets another far off (%.0f m)" % (mover.node.position as Vector3).distance_to(main.car.global_position), (mover.node.position as Vector3).distance_to(main.car.global_position) > 25.0
 			and streets.cars.size() == 7 and streets.riders.size() == 5)
 		if two:
 			_check("with a new rider in the saddle", mover.rider.root.get_parent() == mover.visual and mover.rider.root != person)
