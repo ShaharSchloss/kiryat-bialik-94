@@ -26,12 +26,12 @@ const FAR := 150.0
 
 ## Junctions of the streets, x and z.
 const NODES := {
-	"west": Vector2(-150.0, 33.5), "hagana": Vector2(-84.0, 33.5), "hermon": Vector2(-7.7, 33.5),
-	"galil": Vector2(77.7, 33.5), "carmel_galil": Vector2(76.6, 115.0), "carmel_hermon": Vector2(-8.1, 115.0),
-	"atzmon_hermon": Vector2(-9.1, 255.0), "atzmon_hagana": Vector2(-89.0, 255.0),
-	"golan_galil": Vector2(72.0, 435.0), "golan_hermon": Vector2(-10.3, 443.5), "golan_hagana": Vector2(-92.5, 457.0),
+	"hagana": Vector2(-77.7, 33.5), "hermon": Vector2(-4.0, 33.5),
+	"galil": Vector2(77.7, 33.5), "carmel_galil": Vector2(78.9, 110.0), "carmel_hermon": Vector2(-2.7, 112.2),
+	"atzmon_hermon": Vector2(-0.5, 247.6), "atzmon_hagana": Vector2(-76.0, 249.9),
+	"golan_galil": Vector2(83.6, 417.2), "golan_hermon": Vector2(2.6, 429.6), "golan_hagana": Vector2(-76.0, 443.0),
 }
-const EDGES := [["west", "hagana"], ["hagana", "hermon"], ["hermon", "galil"], ["galil", "carmel_galil"],
+const EDGES := [["hagana", "hermon"], ["hermon", "galil"], ["galil", "carmel_galil"],
 	["carmel_galil", "golan_galil"], ["hermon", "carmel_hermon"], ["carmel_hermon", "atzmon_hermon"],
 	["atzmon_hermon", "golan_hermon"], ["hagana", "atzmon_hagana"], ["atzmon_hagana", "golan_hagana"],
 	["carmel_galil", "carmel_hermon"], ["atzmon_hermon", "atzmon_hagana"],

@@ -652,7 +652,7 @@ func _neighbourhood() -> void:
 			for n in steps + 1:
 				var p: Vector2 = a.lerp(b, n / float(maxi(steps, 1)))
 				# Past the invisible wall, the streets are only scenery.
-				if p.y < 31.0 or p.y > 434.0 or p.x > 80.0 or p.x < -96.0:
+				if p.y < -48.0 or p.y > 420.0 or p.x > 87.0 or p.x < -96.0:
 					continue
 				var side := (b - a).normalized().orthogonal()
 				var free := false
@@ -676,13 +676,14 @@ func _neighbourhood() -> void:
 	_check("no house stands in a road (%d)" % trespass, trespass == 0)
 	var ray := func(a: Vector3, b: Vector3) -> Dictionary:
 		return space.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, 1 | 16))
-	_check("Hermon street opens off Nir Am", ray.call(Vector3(-8.6, 1.0, 30.0), Vector3(-8.6, 1.0, 58.0)).is_empty())
+	_check("Hermon street opens off Nir Am", ray.call(Vector3(-3.6, 1.0, 30.0), Vector3(-3.6, 1.0, 58.0)).is_empty())
 	_check("a wall closes the far side of Golan", not ray.call(Vector3(30.0, 1.5, 420.0), Vector3(30.0, 1.5, 500.0)).is_empty())
+	_check("a wall stands before the stream", not ray.call(Vector3(-125.0, 1.5, 200.0), Vector3(-160.0, 1.5, 200.0)).is_empty())
 
 	# Out in the streets: stand, walk, and see the neighbourhood map with its credit.
 	var player: CharacterBody3D = main.player
 	var size := Vector2(1280, 720)
-	player.global_position = Vector3(-8.6, 0.2, 70.0)
+	player.global_position = Vector3(-3.9, 0.2, 70.0)
 	main.camera_rig.yaw = PI
 	await _frames(30)
 	_check("standing on the ground in Hermon street", absf(player.global_position.y) < 0.2)
@@ -783,7 +784,7 @@ func _one_on_one() -> void:
 func _living_streets() -> void:
 	var player: CharacterBody3D = main.player
 	var streets: Node3D = main.streets
-	player.global_position = Vector3(-4.0, 0.2, 100.0)
+	player.global_position = Vector3(1.5, 0.2, 100.0)
 	streets.pause(false)
 	var car_at := {}
 	for mover in streets.cars + streets.riders:
@@ -809,11 +810,11 @@ func _living_streets() -> void:
 	streets._release(lane_car)
 	lane_car.from = "carmel_hermon"
 	lane_car.to = "hermon"
-	lane_car.target = Vector2(-9.2, 33.5)
-	lane_car.node.position = Vector3(-9.3, 0, 100.0)
+	lane_car.target = Vector2(-5.5, 33.5)
+	lane_car.node.position = Vector3(-4.35, 0, 100.0)
 	lane_car.node.rotation.y = 0.0
 	lane_car.speed = 7.0
-	player.global_position = Vector3(-9.3, 0.2, 86.0)
+	player.global_position = Vector3(-4.55, 0.2, 86.0)
 	for i in _ticks(240):
 		await physics_frame
 	var gap: float = lane_car.node.position.z - player.global_position.z
@@ -848,8 +849,8 @@ func _living_streets() -> void:
 
 	# Passers-by can be spoken to.
 	var walker: Dictionary = streets.walkers[1]
-	player.global_position = Vector3(-2.6, 0.2, 140.0)
-	walker.person.root.position = Vector3(-3.6, 0, 140.0)
+	player.global_position = Vector3(3.8, 0.2, 140.0)
+	walker.person.root.position = Vector3(2.8, 0, 140.0)
 	walker.wait = 20.0
 	walker.mate = null
 	await _frames(20)
@@ -886,8 +887,8 @@ func _bumps_and_crashes() -> void:
 	var walker: Dictionary = streets.walkers[1]
 	walker.wait = 60.0
 	walker.mate = null
-	walker.person.root.position = Vector3(-8.0, 0, 70.0)
-	player.global_position = Vector3(-8.0, 0.2, 66.5)
+	walker.person.root.position = Vector3(-3.4, 0, 70.0)
+	player.global_position = Vector3(-3.4, 0.2, 66.5)
 	main.camera_rig.yaw = PI
 	main.controls._sprint_finger = 9
 	press.call()
@@ -902,7 +903,7 @@ func _bumps_and_crashes() -> void:
 
 	var car: CharacterBody3D = main.car
 	car.repair()
-	car.global_position = Vector3(-7.0, 0.1, 120.0)
+	car.global_position = Vector3(-1.1, 0.1, 120.0)
 	car.rotation.y = PI
 	car.velocity = Vector3.ZERO
 	player.global_position = car.global_position + Vector3(-2.2, 0.2, 0)
@@ -910,7 +911,7 @@ func _bumps_and_crashes() -> void:
 	main.toggle_car()
 	var other: Dictionary = streets.cars[0]
 	streets._release(other)
-	other.node.position = Vector3(-7.0, 0, 140.0)
+	other.node.position = Vector3(-0.8, 0, 140.0)
 	other.node.rotation.y = 0.0
 	other.speed = 0.0
 	var cruise: float = other.cruise
@@ -947,7 +948,7 @@ func _bumps_and_crashes() -> void:
 	main.vehicles.park(main.car)
 	main.car = bike
 	main._watch(bike)
-	bike.global_position = Vector3(-8.0, 0.1, 160.0)
+	bike.global_position = Vector3(-1.4, 0.1, 160.0)
 	bike.rotation.y = PI * 0.5
 	player.global_position = bike.global_position + Vector3(0, 0.2, 1.4)
 	await _frames(10)
@@ -1061,7 +1062,7 @@ func _taking_rides() -> void:
 		var two: bool = mover.kind != "car"
 		streets._release(mover)
 		var cruise: float = mover.cruise
-		mover.node.position = Vector3(-7.0, 0, z)
+		mover.node.position = Vector3(-1.5, 0, z)
 		mover.node.rotation.y = 0.0
 		mover.speed = 0.0
 		mover.cruise = 0.0
@@ -1086,7 +1087,7 @@ func _taking_rides() -> void:
 			and streets.cars.size() == 7 and streets.riders.size() == 5)
 		if two:
 			_check("with a new rider in the saddle", mover.rider.root.get_parent() == mover.visual and mover.rider.root != person)
-		var from := Vector3(-7.0, 0, z)
+		var from := Vector3(-1.5, 0, z)
 		var up: bool = await _until(func() -> bool:
 			return is_instance_valid(person) and is_zero_approx(person.rotation.x) and person.position.distance_to(from) > 3.0, 300)
 		_check("who gets up and runs off", up)

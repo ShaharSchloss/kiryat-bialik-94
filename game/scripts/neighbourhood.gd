@@ -1,5 +1,6 @@
 extends RefCounted
-## The streets north-east of the school, up to Golan street.
+## The streets north-east of the school, up to Golan street, and the far side of
+## HaHagana down to the Gedora stream.
 ##
 ## Street lines and building footprints were read from OpenStreetMap,
 ## (c) OpenStreetMap contributors, available under the Open Database Licence:
@@ -12,76 +13,94 @@ extends RefCounted
 
 ## Unconfirmed: whether HaHagana met Golan at a roundabout in 1992-95. It is a
 ## plain junction here; a roundabout would sit on the point below.
-const HAGANA_GOLAN := Vector2(-92.5, 457.0)
+const HAGANA_GOLAN := Vector2(-76.0, 443.0)
 
 ## [name, points in world x/z, road width]
 const STREETS := [
-	["הגליל", [Vector2(77.7, 29.3), Vector2(74.3, 252.0), Vector2(72.0, 435.0), Vector2(84.0, 476.0)], 7.0],
-	["גולן", [Vector2(72.0, 435.0), Vector2(-8.0, 444.0), HAGANA_GOLAN], 7.0],
-	["חרמון", [Vector2(-7.7, 37.7), Vector2(-10.3, 443.5)], 6.0],
-	["ההגנה", [Vector2(-84.0, 37.7), Vector2(-89.0, 255.0), HAGANA_GOLAN, Vector2(-94.0, 482.0)], 7.0],
-	["כרמל", [Vector2(76.6, 115.0), Vector2(-8.5, 115.0)], 6.0],
-	["עצמון", [Vector2(-9.0, 255.0), Vector2(-89.0, 255.0)], 6.0],
-	["", [Vector2(77.3, 80.0), Vector2(104.0, 80.0)], 5.5],
-	["", [Vector2(75.7, 180.0), Vector2(104.0, 180.0)], 5.5],
-	["", [Vector2(73.6, 340.0), Vector2(104.0, 340.0)], 5.5],
-	["", [Vector2(72.8, 412.0), Vector2(104.0, 412.0)], 5.5],
+	["הגליל", [Vector2(77.7, 33.5), Vector2(78.9, 109.9), Vector2(79.8, 172.4), Vector2(82.2, 327.5),
+		Vector2(83.6, 417.2), Vector2(92.3, 445.5)], 7.0],
+	["גולן", [Vector2(83.6, 417.2), Vector2(2.6, 429.6), HAGANA_GOLAN], 7.0],
+	["חרמון", [Vector2(-4.0, 33.5), Vector2(-2.7, 112.2), Vector2(-0.5, 247.6), Vector2(2.6, 429.6)], 6.0],
+	["ההגנה", [Vector2(-77.5, -50.0), Vector2(-77.7, 33.5), Vector2(-77.0, 123.4), Vector2(-76.0, 249.9),
+		Vector2(-76.2, 436.5), HAGANA_GOLAN, Vector2(-78.5, 456.0)], 7.0],
+	["כרמל", [Vector2(78.9, 109.9), Vector2(-2.7, 112.2)], 6.0],
+	["עצמון", [Vector2(-0.5, 247.6), Vector2(-28.8, 248.8), Vector2(-76.0, 249.9)], 6.0],
+	["", [Vector2(78.5, 73.7), Vector2(104.0, 74.0)], 5.5],
+	["", [Vector2(79.8, 172.4), Vector2(104.0, 171.0)], 5.5],
+	["", [Vector2(82.2, 327.5), Vector2(104.0, 326.7)], 5.5],
+	["", [Vector2(82.6, 397.4), Vector2(104.0, 395.6)], 5.5],
 ]
 ## Footpaths: the alleys named Carmel, Kanaan and Gilboa.
 const PATHS := [
-	[Vector2(-9.0, 123.0), Vector2(-86.0, 123.0)],
-	[Vector2(-37.0, 123.0), Vector2(-37.0, 252.0)],
-	[Vector2(-65.0, 123.0), Vector2(-65.0, 252.0)],
+	[Vector2(-4.0, 120.7), Vector2(-77.0, 123.4)],
+	[Vector2(-29.8, 121.6), Vector2(-28.8, 248.8)],
+	[Vector2(-55.7, 122.6), Vector2(-55.4, 249.4)],
 ]
-const NIR_AM := [Vector2(-196.0, 33.5), Vector2(80.0, 33.5)]
+const NIR_AM := [Vector2(-77.7, 33.5), Vector2(80.0, 33.5)]
 ## Street signs: [text, x, z]
-const SIGNS := [["חרמון", -3.3, 39.6], ["ההגנה", -79.5, 39.6], ["הגליל", 71.8, 39.6],
-	["כרמל", -2.8, 109.6], ["כרמל", 71.0, 109.6], ["עצמון", -14.8, 249.6], ["עצמון", -83.3, 249.6],
-	["גולן", 67.0, 430.0], ["גולן", -15.6, 437.6], ["סמ׳ כרמל", -13.6, 120.0],
-	["סמ׳ כנען", -39.6, 126.5], ["סמ׳ גלבוע", -67.6, 126.5]]
+const SIGNS := [["חרמון", 0.6, 39.6], ["ההגנה", -72.6, 39.6], ["הגליל", 71.8, 39.6],
+	["כרמל", 2.3, 106.4], ["כרמל", 73.0, 104.8], ["עצמון", -6.4, 242.9], ["עצמון", -70.4, 244.4],
+	["גולן", 76.0, 413.0], ["גולן", 9.0, 423.5], ["סמ׳ כרמל", -8.5, 118.6],
+	["סמ׳ כנען", -32.2, 126.5], ["סמ׳ גלבוע", -58.2, 126.5]]
 
 ## [s0, s1, d0, d1, floors, kind]; "block" shutters and balconies, "stilts" the
 ## same raised on columns, "house" a small one with a tiled roof.
 const BUILDINGS := [
-	# Between HaGalil and Hermon.
-	[22.0, 80.0, 5.0, 16.0, 3, "stilts"], [18.5, 29.5, 29.5, 61.5, 3, "block"],
-	[65.0, 76.0, 28.0, 59.0, 3, "block"], [40.0, 54.0, 46.0, 62.0, 2, "house"],
-	[22.0, 54.0, 109.0, 120.0, 3, "stilts"], [55.0, 72.0, 94.0, 103.0, 2, "house"],
-	[19.0, 31.0, 127.0, 162.5, 4, "block"], [64.0, 73.5, 129.0, 161.0, 3, "block"],
-	[21.5, 31.0, 170.5, 205.0, 3, "block"], [59.0, 71.0, 168.0, 202.0, 4, "block"],
-	[19.0, 30.5, 212.0, 250.0, 4, "block"], [61.0, 72.0, 208.5, 247.5, 3, "block"],
-	[24.0, 74.5, 266.0, 278.0, 4, "stilts"], [19.5, 31.5, 309.0, 320.0, 2, "house"],
-	[20.5, 32.0, 329.0, 340.0, 2, "house"], [22.5, 34.5, 351.0, 368.5, 2, "house"],
-	[51.0, 59.5, 308.5, 321.5, 2, "house"], [74.0, 80.5, 307.0, 317.0, 2, "house"],
-	[66.5, 80.0, 288.0, 300.5, 2, "house"], [66.5, 80.0, 330.0, 350.0, 2, "house"],
-	[65.0, 77.5, 360.0, 370.0, 2, "house"], [72.0, 81.0, 377.0, 388.0, 2, "house"],
-	# Between Hermon and HaHagana.
-	[93.5, 112.0, 4.5, 24.0, 3, "block"], [99.0, 112.0, 28.0, 80.0, 4, "block"],
-	[140.7, 148.0, 3.5, 14.5, 1, "house"], [140.7, 148.3, 23.0, 34.0, 1, "house"],
-	[140.0, 150.5, 40.0, 52.0, 2, "house"], [141.0, 152.0, 57.0, 81.5, 2, "block"],
-	[95.0, 110.0, 93.0, 115.5, 3, "block"], [97.0, 111.5, 123.0, 134.0, 2, "block"],
-	[96.5, 111.0, 154.0, 179.0, 3, "block"], [97.5, 112.0, 190.0, 205.0, 2, "house"],
-	[124.0, 134.0, 138.0, 197.0, 4, "stilts"], [125.0, 135.0, 106.0, 132.0, 3, "block"],
-	[146.0, 156.0, 92.0, 113.0, 3, "block"], [147.0, 156.5, 155.5, 181.5, 3, "block"],
-	[147.5, 156.5, 186.5, 211.0, 3, "block"], [100.0, 124.5, 224.0, 240.0, 3, "block"],
-	[148.5, 160.0, 223.0, 270.0, 4, "stilts"], [102.5, 113.0, 273.0, 299.5, 3, "block"],
-	[137.0, 150.5, 277.5, 326.0, 4, "block"], [104.0, 113.5, 313.5, 358.0, 3, "block"],
-	[138.5, 151.0, 337.0, 354.0, 2, "block"], [102.5, 130.0, 367.0, 378.5, 3, "block"],
-	[104.0, 128.5, 387.0, 398.0, 3, "block"], [146.5, 159.5, 374.5, 400.0, 4, "block"],
+	[20.7, 68.7, 4.0, 14.6, 3, "stilts"], [134.9, 142.9, 5.3, 16.9, 1, "house"],
+	[88.8, 107.9, 4.7, 24.3, 3, "block"], [134.4, 142.7, 24.0, 35.8, 1, "house"],
+	[61.3, 72.4, 26.7, 57.1, 3, "block"], [16.1, 27.8, 26.2, 58.4, 3, "block"],
+	[133.5, 144.5, 40.7, 52.8, 2, "house"], [37.2, 51.1, 43.3, 59.2, 2, "house"],
+	[93.7, 106.6, 27.7, 77.7, 4, "block"], [133.8, 145.2, 56.7, 81.6, 2, "block"],
+	[50.3, 67.6, 90.0, 99.2, 2, "house"], [137.7, 148.7, 90.5, 112.2, 3, "block"],
+	[88.7, 104.0, 89.9, 112.9, 3, "block"], [18.3, 49.6, 103.8, 114.8, 3, "stilts"],
+	[117.4, 127.8, 103.4, 129.6, 3, "block"], [89.7, 106.4, 119.0, 131.0, 2, "block"],
+	[14.5, 26.8, 120.8, 155.7, 4, "block"], [58.0, 67.6, 124.0, 155.9, 3, "block"],
+	[88.4, 103.1, 149.2, 174.1, 3, "block"], [115.4, 125.5, 134.9, 192.4, 4, "stilts"],
+	[137.1, 147.8, 151.8, 178.0, 3, "block"], [51.9, 64.2, 160.8, 195.0, 4, "block"],
+	[15.8, 25.6, 162.4, 196.9, 3, "block"], [88.7, 103.4, 183.3, 198.8, 2, "house"],
+	[136.9, 146.5, 181.7, 206.7, 3, "block"], [52.9, 64.2, 200.1, 238.5, 3, "block"],
+	[12.1, 24.2, 202.3, 239.9, 4, "block"], [90.0, 114.9, 216.5, 232.5, 3, "block"],
+	[136.9, 149.3, 216.5, 263.5, 4, "stilts"], [15.9, 65.8, 254.9, 267.2, 4, "stilts"],
+	[91.5, 102.5, 263.5, 289.9, 3, "block"], [56.4, 70.3, 276.5, 289.9, 2, "house"],
+	[124.5, 138.0, 268.8, 316.5, 4, "block"], [62.9, 70.4, 295.0, 305.9, 2, "house"],
+	[10.8, 23.2, 295.3, 307.1, 2, "house"], [41.0, 50.2, 296.0, 309.5, 2, "house"],
+	[11.1, 23.2, 314.6, 326.3, 2, "house"], [91.5, 101.5, 302.4, 346.4, 3, "block"],
+	[55.4, 69.0, 317.2, 337.6, 2, "house"], [124.5, 137.6, 326.1, 343.2, 2, "house"],
+	[12.4, 24.9, 336.2, 353.8, 2, "house"], [52.9, 66.2, 345.8, 356.7, 2, "house"],
+	[89.1, 116.4, 354.0, 366.2, 3, "block"], [59.4, 69.4, 362.2, 373.8, 2, "house"],
+	[131.2, 145.6, 362.4, 388.5, 3, "block"], [90.0, 114.5, 373.2, 384.5, 3, "block"],
 ]
-## Across the surrounding streets: seen, never walked up to.
+## Across HaGalil: seen, never walked up to.
 const BACKDROP := [
-	[-44.0, -21.0, 56.0, 76.0, 3], [-43.0, -26.0, 97.0, 113.0, 2], [-36.0, -19.0, 213.0, 228.0, 3],
-	[-25.0, -12.5, 147.5, 176.0, 3], [-23.5, -12.0, 239.0, 283.0, 4], [-22.0, -10.0, 320.0, 367.0, 3],
-	[-40.0, -9.0, 381.0, 408.0, 4],
-	[182.5, 192.5, 3.0, 41.0, 3], [185.0, 194.5, 48.0, 80.0, 4], [184.0, 195.0, 86.5, 111.0, 3],
-	[185.0, 195.5, 120.0, 145.0, 3], [184.5, 198.0, 151.5, 175.0, 4], [186.0, 200.0, 242.5, 264.0, 3],
-	[188.0, 201.5, 274.0, 293.0, 4], [190.0, 200.5, 309.0, 336.0, 3], [191.0, 202.0, 344.0, 373.0, 4],
-	[189.5, 201.0, 392.5, 412.0, 3],
+	[-92.2, -10.6, 362.9, 388.4, 3],
+	[-44.0, -21.2, 50.4, 70.2, 4],
+	[-85.1, -57.7, 56.5, 81.1, 3],
+	[-47.3, -26.7, 89.4, 112.1, 3],
+	[-29.7, -17.0, 304.4, 350.9, 4],
+	[-72.5, -51.9, 273.4, 297.1, 3],
+	[-29.2, -17.6, 226.8, 269.7, 3],
+	[-51.1, -26.7, 191.3, 216.5, 4],
+	[-28.3, -15.9, 138.7, 181.1, 3],
 ]
 ## Beyond Golan, turned with the street: [x, z, length, depth, floors, yaw]
-const BEYOND_GOLAN := [[24.0, 454.0, 70.0, 10.0, 3, 0.112], [45.0, 470.0, 36.0, 10.0, 4, 0.112],
-	[-17.0, 481.0, 46.0, 12.0, 3, 0.15], [-64.0, 484.0, 34.0, 22.0, 3, 0.15]]
+const BEYOND_GOLAN := [
+	[68.7, 502.2, 50.7, 11.1, 3, 0.257], [-2.3, 464.1, 46.4, 11.2, 4, 0.221],
+	[36.5, 434.4, 67.2, 12.2, 3, 0.194], [56.8, 451.2, 34.7, 12.6, 3, -0.055],
+	[-48.0, 467.6, 35.9, 42.5, 4, -0.000],
+]
+## The houses on the far side of HaHagana: [x, z, width, length, floors]. You can
+## walk round them; nobody goes in.
+const FAR_SIDE := [
+	[-102.0, -0.7, 9.9, 76.1, 2], [-102.0, 62.1, 10.3, 37.8, 3],
+	[-103.1, 102.6, 10.0, 31.8, 2], [-102.2, 135.9, 11.7, 24.3, 3],
+	[-102.3, 168.9, 10.5, 25.2, 2], [-102.1, 198.3, 13.7, 23.7, 3],
+	[-101.6, 284.7, 14.7, 21.9, 2], [-102.4, 314.2, 14.1, 19.3, 3],
+	[-102.2, 351.4, 10.8, 27.3, 2], [-102.5, 385.9, 11.1, 28.6, 3],
+	[-103.1, 409.1, 10.6, 9.2, 2], [-100.1, 428.2, 12.3, 19.5, 3],
+]
+## The Gedora stream, the eastern edge of the neighbourhood.
+const STREAM := [Vector2(-145.5, -52.0), Vector2(-143.0, 12.0), Vector2(-153.5, 225.0),
+	Vector2(-148.7, 365.8), Vector2(-134.6, 476.0), Vector2(-126.4, 513.0)]
 
 ## The small commercial centre behind the long house that faces Nir Am, where the
 ## game's owner marked the Casino kiosk. Only that name and place are known; the
@@ -135,6 +154,8 @@ func build() -> void:
 	_rects.append(CENTRE)
 	_centre()
 	_backdrop()
+	_far_side()
+	_stream()
 	_trees()
 	_furniture()
 	_map_data()
@@ -547,6 +568,39 @@ func _shell(frame: Transform3D, yaw: float, length: float, depth: float, floors:
 		_box(frame, yaw, Vector3(1.4, 0.9, 0.9), Vector3(-length * 0.5 + 5.0 + i * 9.0, height + 0.75, 0), "frame")
 
 
+func _far_side() -> void:
+	var index := 0
+	for entry in FAR_SIDE:
+		var centre := Vector2(entry[0], entry[1])
+		var frame := Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(centre.x, 0, centre.y))
+		_chunk(clampf(centre.y, 40.0, 440.0), "hood")
+		_shell(frame, PI * 0.5, entry[3], entry[2], entry[4], index + 3)
+		var shape := BoxShape3D.new()
+		shape.size = Vector3(entry[2], entry[4] * STOREY, entry[3])
+		w._solid(shape, Transform3D(Basis(), Vector3(centre.x, entry[4] * STOREY * 0.5, centre.y)), 1)
+		index += 1
+
+
+## Water between two earth banks, with reeds. The walls stop short of it.
+func _stream() -> void:
+	w._zone = "hoodfar|"
+	for k in STREAM.size() - 1:
+		var a: Vector2 = STREAM[k]
+		var b: Vector2 = STREAM[k + 1]
+		var side := (b - a).normalized().orthogonal()
+		var mid := (a + b) * 0.5
+		var yaw := atan2(a.y - b.y, b.x - a.x)
+		var length := a.distance_to(b) + 0.6
+		w._b(Vector3(length, 0.02, 5.0), Vector3(mid.x, 0.012, mid.y), "stream", 0, yaw)
+		for turn in [-3.2, 3.2]:
+			var bank := mid + side * turn
+			w._b(Vector3(length, 0.45, 1.4), Vector3(bank.x, 0.2, bank.y), "soil", 0, yaw)
+		var n := int(a.distance_to(b) / 7.0)
+		for i in n:
+			var p: Vector2 = a.lerp(b, (i + 0.5) / n) + side * (4.2 if i % 2 == 0 else -4.2)
+			w._bush(p.x, 0.5, p.y, _rng.randf_range(0.7, 1.3))
+
+
 # ---------------------------------------------------------------- planting and fittings
 
 func _clear(p: Vector2, room: float) -> bool:
@@ -555,7 +609,9 @@ func _clear(p: Vector2, room: float) -> bool:
 
 
 func _in_backdrop(p: Vector2) -> bool:
-	return BACKDROP.any(func(entry: Array) -> bool: return rect_of(entry).grow(3.0).has_point(p))
+	return BACKDROP.any(func(entry: Array) -> bool: return rect_of(entry).grow(3.0).has_point(p)) \
+		or FAR_SIDE.any(func(e: Array) -> bool:
+			return Rect2(e[0] - e[2] * 0.5, e[1] - e[3] * 0.5, e[2], e[3]).grow(3.0).has_point(p))
 
 
 func _trees() -> void:
@@ -563,7 +619,7 @@ func _trees() -> void:
 	var tries := 0
 	while planted.size() < 130 and tries < 6000:
 		tries += 1
-		var p := Vector2(_rng.randf_range(-78.0, 68.0), _rng.randf_range(44.0, 428.0))
+		var p := Vector2(_rng.randf_range(-73.0, 73.0), _rng.randf_range(44.0, 414.0))
 		if not _clear(p, 3.2) or planted.any(func(q: Vector2) -> bool: return q.distance_to(p) < 9.0):
 			continue
 		planted.append(p)
@@ -575,7 +631,7 @@ func _trees() -> void:
 	# Treetops further out, so that the streets do not end in bare ground.
 	w._zone = "hoodfar|"
 	for i in 34:
-		for x in [_rng.randf_range(91.0, 126.0), _rng.randf_range(-138.0, -106.0)]:
+		for x in [_rng.randf_range(91.0, 126.0), _rng.randf_range(-134.0, -112.0)]:
 			var p := Vector2(x, 50.0 + i * 13.0 + _rng.randf_range(-5.0, 5.0))
 			if _clear(p, 3.0) and not _in_backdrop(p):
 				w._broad_tree(p.x, p.y, _rng.randf_range(1.9, 2.8))
@@ -618,13 +674,13 @@ func _furniture() -> void:
 		w._b(Vector3(1.7, 0.45, 0.07), Vector3(x, 2.95, z), "sign_dark")
 		w._label(sign[0], Vector3(x, 2.95, z + 0.05), 0.0, 0.3)
 		w._label(sign[0], Vector3(x, 2.95, z - 0.05), PI, 0.3)
-	for p in [Vector2(-3.4, 66.0), Vector2(-14.6, 180.0), Vector2(70.4, 130.0), Vector2(30.0, 110.6), Vector2(-50.0, 250.2)]:
+	for p in [Vector2(0.8, 66.0), Vector2(-6.4, 180.0), Vector2(74.8, 130.0), Vector2(30.0, 106.6), Vector2(-50.0, 244.6)]:
 		_chunk(p.y)
 		w._bin(p.x, p.y)
 	# Cars left at the kerb; like the others they can be driven.
-	var parked := [["car_white", Vector2(-4.7, 66.0), 0.0], ["car_blue", Vector2(-12.4, 160.0), PI],
-		["car_beige", Vector2(-6.7, 300.0), 0.0], ["car_green", Vector2(40.0, 118.1), PI * 0.5],
-		["car_red", Vector2(-52.0, 251.6), -PI * 0.5], ["car_blue", Vector2(34.0, 435.9), PI * 0.5 + 0.112]]
+	var parked := [["car_white", Vector2(-0.3, 66.0), 0.0], ["car_blue", Vector2(-5.5, 160.0), PI],
+		["car_beige", Vector2(2.6, 300.0), 0.0], ["car_green", Vector2(40.0, 114.2), PI * 0.5],
+		["car_red", Vector2(-52.0, 246.0), -PI * 0.5], ["car_blue", Vector2(34.0, 421.4), PI * 0.5 + 0.152]]
 	var styles := ["hatch", "saloon", "pickup", "wagon", "saloon", "hatch"]
 	for i in parked.size():
 		var p: Vector2 = parked[i][1]
@@ -740,10 +796,11 @@ func _bench(x: float, z: float) -> void:
 
 # ---------------------------------------------------------------- walls and maps
 
-## Invisible walls round the streets: west of HaGalil, east of HaHagana and
-## along the far side of Golan.
+## Invisible walls round the streets: west of HaGalil, along the far side of
+## Golan and this side of the stream.
 func walls() -> void:
-	var line := [Vector2(83.5, 29.3), Vector2(83.5, 440.5), Vector2(-8.0, 450.8), Vector2(-99.0, 465.0), Vector2(-99.0, 43.5)]
+	var line := [Vector2(89.5, 29.3), Vector2(89.5, 424.0), Vector2(2.6, 438.0), Vector2(-76.0, 456.0),
+		Vector2(-138.0, 456.0), Vector2(-138.0, -52.0)]
 	for i in line.size() - 1:
 		var a: Vector2 = line[i]
 		var b: Vector2 = line[i + 1]
@@ -768,7 +825,9 @@ func _map_data() -> void:
 		Vector2(WAY_IN.get_center().x, FORECOURT.get_center().y), WAY_IN.size.x))
 	for rect in _rects:
 		w.map_blocks.append([rect.position.x, rect.end.x, rect.position.y, rect.end.y])
-	for label in [["חרמון", -9.0, 205.0], ["הגליל", 74.0, 235.0], ["ההגנה", -88.0, 185.0], ["כרמל", 34.0, 115.0],
-			["עצמון", -50.0, 255.0], ["גולן", 30.0, 440.0], ["אורט", -10.0, 33.5],
+	for e in FAR_SIDE:
+		w.map_blocks.append([e[0] - e[2] * 0.5, e[0] + e[2] * 0.5, e[1] - e[3] * 0.5, e[1] + e[3] * 0.5])
+	for label in [["חרמון", -1.2, 205.0], ["הגליל", 80.6, 235.0], ["ההגנה", -76.5, 185.0], ["כרמל", 38.0, 111.0],
+			["עצמון", -45.0, 249.2], ["גולן", 30.0, 425.4], ["אורט", -10.0, 33.5],
 			["קיוסק הקזינו", KIOSK.x, KIOSK.y]]:
 		w.hood_places.append(label)
