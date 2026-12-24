@@ -22,8 +22,14 @@ func _frames(n: int) -> void:
 	# for rendered frames to make sure queued input events were delivered.
 	await process_frame
 	await process_frame
-	for i in n:
+	for i in _ticks(n):
 		await physics_frame
+
+
+## The waits below are written in sixtieths of a second, whatever rate the game
+## runs its physics at.
+func _ticks(n: int) -> int:
+	return ceili(n * Engine.physics_ticks_per_second / 60.0)
 
 
 func _shot(shot_name: String) -> void:
@@ -435,7 +441,7 @@ func _run() -> void:
 	main.camera_rig.yaw = 0.0
 	await _frames(20)
 	_check("basketball starts on the court", main.game.sport == 1)
-	for i in 600:
+	for i in _ticks(600):
 		if main.game.holding:
 			break
 		await physics_frame
@@ -464,7 +470,7 @@ func _run() -> void:
 	main.camera_rig.yaw = PI
 	await _frames(30)
 	_check("football starts on the pitch", main.game.sport == 0)
-	for i in 900:
+	for i in _ticks(900):
 		if main.game.holding:
 			break
 		await physics_frame
@@ -659,10 +665,10 @@ func _one_on_one() -> void:
 		ball._pair[0].root.position += Vector3(5.0, 0, 0)
 		await _frames(1)
 		main.act()
-		for i in 21:
+		for i in _ticks(21):
 			await physics_frame
 		ball.release()
-		for i in 150:
+		for i in _ticks(150):
 			await physics_frame
 			if ball.score[0] > 0:
 				break
@@ -674,7 +680,7 @@ func _one_on_one() -> void:
 	ball._next_attack = 1
 	ball._check_ball()
 	player.global_position = Vector3(-80.0, 0.2, -12.0)
-	for i in 1200:
+	for i in _ticks(1200):
 		await physics_frame
 		if ball.score[1] > 0:
 			break
@@ -705,7 +711,7 @@ func _living_streets() -> void:
 	for mover in streets.cars + streets.riders:
 		car_at[mover.node] = mover.node.position
 	var walker_at: Array = streets.walkers.map(func(w: Dictionary) -> Vector3: return w.person.root.position)
-	for i in 900:
+	for i in _ticks(900):
 		await physics_frame
 	var moving := 0
 	for mover in streets.cars + streets.riders:
@@ -730,7 +736,7 @@ func _living_streets() -> void:
 	lane_car.node.rotation.y = 0.0
 	lane_car.speed = 7.0
 	player.global_position = Vector3(-9.3, 0.2, 86.0)
-	for i in 240:
+	for i in _ticks(240):
 		await physics_frame
 	var gap: float = lane_car.node.position.z - player.global_position.z
 	_check("a car waits for someone in the road (%.1f m, %.1f m/s)" % [gap, lane_car.speed], gap > 2.0 and lane_car.speed < 0.3)
@@ -752,7 +758,7 @@ func _living_streets() -> void:
 
 
 func _until(done: Callable, frames: int) -> bool:
-	for i in frames:
+	for i in _ticks(frames):
 		await physics_frame
 		if done.call():
 			return true
@@ -809,7 +815,7 @@ func _bumps_and_crashes() -> void:
 	var hit: bool = await _until(func() -> bool: return car.damage > 0.0, 300)
 	lift.call()
 	_check("driving into a car damages yours (%.2f)" % car.damage, main.driving and hit and car.spec.get("dents", []).size() > 0)
-	for i in 200:
+	for i in _ticks(200):
 		await physics_frame
 	_check("the other car is shoved", (other.node.position as Vector3).distance_to(before) > 0.5)
 	_check("and its driver keeps quiet", not streets._bubbles.any(
@@ -891,14 +897,14 @@ func _five_a_side() -> void:
 			football.men[j].node.position = Vector3(-135.0 + j, 0, -30.0)
 	await _frames(1)
 	football.press("בעיטה", Vector2.ZERO)
-	for i in 40:
+	for i in _ticks(40):
 		await physics_frame
 	var built: float = football.power()
 	football.release("בעיטה", Vector2.ZERO)
 	_check("holding the button builds up a shot (%.2f)" % built, built > 0.5 and football.owner_of_ball != shooter)
 	football._kickoff(1)
 	var from: Array = football.men.map(func(m: Dictionary) -> Vector3: return m.node.position)
-	for i in 300:
+	for i in _ticks(300):
 		await physics_frame
 	var ran := 0
 	for i in range(5, 10):
@@ -913,7 +919,7 @@ func _five_a_side() -> void:
 	football.men[5].node.position = Vector3(-135.0, 0, -90.0)
 	football._no_catch[5] = 1.0
 	var goals: int = football.score[0]
-	for i in 4:
+	for i in _ticks(4):
 		await physics_frame
 	_check("a ball over the line between the posts is a goal", football.score[0] == goals + 1)
 	football.clock = 0.05
