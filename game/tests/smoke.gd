@@ -273,11 +273,11 @@ func _run() -> void:
 	await _walk_route([Vector3(52.0, 0, -5.9), Vector3(58.0, 0, -5.9)])
 	_check("enters the toilets in building 100 (x %.1f)" % player.global_position.x, player.global_position.x > 57.0)
 	await _walk_route([Vector3(52.0, 0, -5.9), Vector3(51.5, 0, -18.4), Vector3(54.7, 0, -18.4), Vector3(54.7, 0, -26.8),
-		Vector3(57.5, 0, -26.8), Vector3(59.0, 0, -24.0)])
+		Vector3(56.9, 0, -26.8), Vector3(56.9, 0, -22.5)])
 	_check("goes down to the protected room of building 100 (y %.2f)" % player.global_position.y,
 		player.global_position.x > 56.5 and player.global_position.y < -3.2)
 	await _shot("32b_shelter100")
-	await _walk_route([Vector3(57.5, 0, -26.8), Vector3(54.7, 0, -26.8), Vector3(54.7, 0, -18.4), Vector3(52.0, 0, -18.4),
+	await _walk_route([Vector3(56.9, 0, -26.8), Vector3(54.7, 0, -26.8), Vector3(54.7, 0, -18.4), Vector3(52.0, 0, -18.4),
 		Vector3(52.0, 0, -7.4)])
 	_check("comes back up in building 100 (y %.2f)" % player.global_position.y, absf(player.global_position.y) < 0.2)
 	await _walk_route([Vector3(54.6, 0, -7.4), Vector3(54.6, 0, -18.2)])

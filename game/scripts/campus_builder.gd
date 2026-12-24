@@ -806,7 +806,10 @@ func _shelter(building: String, x0: float, wall: float, back: float, z_top: floa
 	_label("ממ״ד · כיתה", Vector3(mid, deep + 2.45, z_far - 0.1), PI, 0.3, Color(0.12, 0.12, 0.14))
 	# The shorter of the two shelters has its rows closer together.
 	var apart := 1.7 if z_far - z_end > 9.0 else 1.35
-	var across := 2.2 if back - wall > 7.0 else 1.95
+	var across := 2.2
+	if back - wall <= 7.0:  # narrower: closer together, to leave a way in from the door
+		across = 1.85
+		mid += 0.25
 	for spot in _desk_spots("shelter " + building):
 		_desk_facing_back(mid + (spot.x - 1) * across, deep, z_far - 2.0 - spot.y * apart)
 	_b(Vector3(0.35, 0.08, 1.5), Vector3(mid, -0.25, (z_end + z_far) * 0.5), "glow")
