@@ -3,6 +3,7 @@ extends SceneTree
 
 const CarMesh := preload("res://scripts/car_mesh.gd")
 const New := preload("res://scripts/car_mesh_90s.gd")
+const Bikes := preload("res://scripts/bike_90s.gd")
 const TwoWheelers := preload("res://scripts/two_wheelers.gd")
 
 var main: Node
@@ -35,13 +36,13 @@ func _old_car(paint: String, mats: Dictionary) -> Node3D:
 
 func _new_car(style: String, paint: String, number: String, mats: Dictionary) -> Node3D:
 	var node := Node3D.new()
-	_put(node, New.body(style, paint, number), mats)
+	_put(node, New.body(style, paint, number, int(OS.get_environment("LEVEL"))), mats)
 	var spec: Dictionary = New.STYLES[style]
-	var wheel := New.wheel(style)
+	var wheel := New.wheel(style, int(OS.get_environment("LEVEL")))
 	for x in [-1.0, 1.0]:
 		for z in spec.axles:
-			_put(node, {"car_detail": wheel}, mats,
-				Transform3D(Basis(), Vector3(x * (spec.width * 0.5 - 0.11), spec.wheel, z)))
+			_put(node, {"car_detail": wheel}, mats, Transform3D(Basis(Vector3.UP, 0.0 if x > 0.0 else PI),
+				Vector3(x * (spec.width * 0.5 - 0.115), spec.wheel, z)))
 	return node
 
 
@@ -86,19 +87,18 @@ func _run() -> void:
 		b.position = at
 		new.add_child(b)
 		print("RESULT %s: old %s new %s (triangles, materials)" % [styles[i], _triangles(a), _triangles(b)])
-	# Two-wheelers on the pavement, a scooter and a trail bike.
+	# Two-wheelers on the pavement: a scooter, a trail bike and a rugged scooter.
 	var bikes := [{"kind": "scooter", "paint": "car_red", "square": false},
 		{"kind": "big", "paint": "car_blue", "accent": "car_white", "square": true},
 		{"kind": "scooter", "paint": "car_green", "square": true}]
 	for i in bikes.size():
 		var turn := Transform3D(Basis(Vector3.UP, PI * 0.62), Vector3(-31.0 + i * 2.1, 0.12, 27.4))
 		var a := Node3D.new()
-		var base := TwoWheelers.make(bikes[i], true)
-		_put(a, base, mats)
+		_put(a, TwoWheelers.make(bikes[i], true), mats)
 		a.transform = turn
 		old.add_child(a)
 		var b := Node3D.new()
-		_put(b, New.two_wheeler(bikes[i]), mats)
+		_put(b, Bikes.make(bikes[i]), mats)
 		b.transform = turn
 		new.add_child(b)
 		print("RESULT bike %s: old %s new %s" % [bikes[i].kind, _triangles(a), _triangles(b)])
@@ -112,7 +112,12 @@ func _run() -> void:
 			["rear", Vector3(-12.0, 2.3, 41.4), Vector3(-19.8, 0.6, 33.6), 52.0],
 			["side", Vector3(-24.0, 1.3, 27.4), Vector3(-23.0, 0.8, 33.6), 45.0],
 			["close", Vector3(-26.6, 1.5, 29.8), Vector3(-23.8, 0.7, 33.6), 45.0],
+			["hero", Vector3(-26.3, 1.45, 30.6), Vector3(-24.0, 0.72, 33.4), 40.0],
+			["tail", Vector3(-21.6, 1.55, 37.2), Vector3(-23.9, 0.75, 33.8), 40.0],
 			["bikes", Vector3(-28.9, 1.45, 31.2), Vector3(-28.9, 0.55, 27.4), 48.0],
+			["scooter", Vector3(-30.3, 1.15, 29.4), Vector3(-31.0, 0.62, 27.4), 40.0],
+			["enduro", Vector3(-28.1, 1.25, 29.7), Vector3(-28.9, 0.65, 27.4), 42.0],
+			["far", Vector3(-30.5, 3.2, 14.0), Vector3(-19.0, 0.6, 33.6), 40.0],
 			["pickup", Vector3(-11.4, 2.0, 38.6), Vector3(-15.2, 0.8, 33.8), 45.0]]:
 		cam.fov = view[3]
 		cam.global_position = view[1]
