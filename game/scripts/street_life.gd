@@ -133,6 +133,7 @@ func say(text: String, over: Node3D, height: float, seconds := 2.6) -> void:
 	add_child(label)
 	_bubbles.append({"label": label, "over": over, "height": height, "left": seconds})
 	label.position = over.global_position + Vector3(0, height, 0)
+	label.reset_physics_interpolation()
 
 
 ## Empties the streets and stops them, or brings them back.
@@ -296,6 +297,7 @@ func _seat_rider(mover: Dictionary) -> void:
 	else:
 		Character.sit(rider, 1.22, 1.20, 0.60, 0.70, 0.30)
 	(mover.visual as Node3D).add_child(rider.root)
+	(rider.root as Node3D).reset_physics_interpolation()
 	mover.rider = rider
 
 
@@ -329,6 +331,7 @@ func _respawn_mover(mover: Dictionary) -> void:
 	node.position = Vector3(at.x, 0, at.y)
 	var way: Vector2 = lane[1] - at
 	node.rotation.y = atan2(-way.x, -way.y)
+	node.reset_physics_interpolation()
 
 
 func _release(mover: Dictionary) -> void:
@@ -499,6 +502,7 @@ func _respawn_walker(walker: Dictionary) -> void:
 	walker.errand = Vector2.INF
 	var root: Node3D = walker.person.root
 	root.position = Vector3(at.x, 0, at.y)
+	root.reset_physics_interpolation()
 
 
 func _stroll(walker: Dictionary, delta: float) -> void:
@@ -579,6 +583,7 @@ func _respawn_animal(animal: Dictionary) -> void:
 	var at: Vector2 = (line[0] as Vector2).lerp(line[1], spot.along)
 	var root: Node3D = animal.root
 	root.position = Vector3(at.x, 0, at.y)
+	root.reset_physics_interpolation()
 	animal.goal = Vector2.INF
 	animal.wait = _rng.randf_range(1.0, 5.0)
 	if animal.kind == "dog":  # out with someone
@@ -663,6 +668,7 @@ func _happen() -> void:
 		add_child(from)
 		var side := 1.0 if _rng.randf() < 0.5 else -1.0
 		from.position = Vector3(focus.x + side * _rng.randf_range(8.0, 14.0), 0, focus.y + _rng.randf_range(-12.0, 12.0))
+		from.reset_physics_interpolation()
 		say(SAYINGS[_rng.randi() % SAYINGS.size()], from, 5.5, 3.2)
 		get_tree().create_timer(4.0).timeout.connect(from.queue_free)
 		happened = "voice"
@@ -681,6 +687,7 @@ func _happen() -> void:
 		var ahead := focus + Vector2(_rng.randf_range(-6.0, 6.0), _rng.randf_range(-6.0, 6.0))
 		if _clear(ahead):
 			(cat.root as Node3D).position = Vector3(ahead.x, 0, ahead.y)
+			(cat.root as Node3D).reset_physics_interpolation()
 			cat.goal = ahead + Vector2.from_angle(_rng.randf_range(0.0, TAU)) * 8.0
 			cat.speed = 5.5
 			_sound("meow", cat.root.position)
@@ -773,6 +780,7 @@ func eject(driver: Dictionary, from: Vector3, side: Vector3) -> void:
 	var root: Node3D = driver.root
 	root.position = Vector3(from.x + side.x * 0.9, 0.0, from.z + side.z * 0.9)
 	root.rotation = Vector3(0, atan2(side.x, side.z), 0)  # facing what was theirs
+	root.reset_physics_interpolation()
 	Character.swing(driver, 0.0, 0.0)
 	ejected.append({"parts": driver, "t": 0.0, "side": side, "way": Vector2.ZERO, "phase": 0.0})
 	while ejected.size() > MOST_OUT:

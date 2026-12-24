@@ -77,6 +77,7 @@ func _ready() -> void:
 	player.name = "Player"
 	add_child(player)
 	player.global_position = world.spawn_player
+	player.reset_physics_interpolation()
 	player.rotation.y = world.spawn_yaw
 
 	vehicles = Vehicles.new()
@@ -244,6 +245,7 @@ func _crashed(other: Object, normal: Vector3, speed: float, node: Node3D) -> voi
 		car.fallen = true
 		player.set_enabled(true)
 		player.global_position = car.global_position + normal * 0.5 + Vector3(0, 0.9, 0)
+		player.reset_physics_interpolation()
 		player.rotation.y = car.rotation.y
 		player.throw(ahead * 0.4 + Vector3(0, 4.0, 0))
 		_radio(false)
@@ -258,6 +260,7 @@ func reset_car() -> void:
 	if not spot.is_empty():
 		car.global_position = spot.at
 		car.rotation = Vector3(0, spot.yaw, 0)
+		car.reset_physics_interpolation()
 		camera_rig.yaw = spot.yaw
 
 
@@ -282,6 +285,7 @@ func stop_football() -> void:
 	students.ball_of(0).visible = true
 	player.set_enabled(true)
 	player.global_position = _walk_back
+	player.reset_physics_interpolation()
 	camera_rig.yaw = player.rotation.y
 	controls.set_extra([])
 
@@ -389,6 +393,7 @@ func _take_over(mover: Dictionary) -> void:
 	if not _is_free(door):
 		door = got.pos + basis.z * (1.7 if car.two_wheels() else 3.0)
 	player.global_position = Vector3(door.x, player.global_position.y, door.z)
+	player.reset_physics_interpolation()
 	player.rotation.y = atan2(-(got.pos.x - door.x), -(got.pos.z - door.z))
 	if talk:
 		talk.stop()
@@ -429,6 +434,7 @@ func toggle_car() -> void:
 				car.active = false
 				player.set_enabled(true)
 				player.global_position = spot + Vector3(0, 0.15, 0)
+				player.reset_physics_interpolation()
 				player.rotation.y = car.rotation.y
 				_radio(false)
 				return

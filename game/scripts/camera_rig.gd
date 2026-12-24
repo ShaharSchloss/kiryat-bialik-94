@@ -55,6 +55,7 @@ func snap_to(target: Node3D, new_yaw: float) -> void:
 	yaw = new_yaw
 	global_position = target.global_position + Vector3(0, 1.6, 0)
 	rotation = Vector3(pitch, yaw, 0)
+	reset_physics_interpolation()
 
 
 ## The fixed view of a match: from `from`, looking at `at`.

@@ -118,6 +118,7 @@ func start(player: Node3D) -> void:
 		_homes.append(person.root.position)
 	_pair[1].root.position = _spot(7.0, HALF_WIDTH + 1.6)
 	_pair[1].root.rotation.y = PI * 0.5
+	_pair[1].root.reset_physics_interpolation()
 	Character.swing(_pair[1], 0.0, 0.0)
 	restart()
 
@@ -140,6 +141,7 @@ func stop() -> void:
 	for i in _pair.size():
 		var person: Dictionary = _pair[i]
 		person.root.position = _homes[i]
+		person.root.reset_physics_interpolation()
 		Character.swing(person, 0.0, 0.0)
 	students.release_players(1)
 
@@ -174,6 +176,8 @@ func _check_ball() -> void:
 	var him: Node3D = _pair[0].root
 	him.position = guard if attack == YOU else top
 	him.rotation.y = camera_yaw() + (PI if attack == YOU else 0.0)
+	_player.reset_physics_interpolation()
+	him.reset_physics_interpolation()
 	owner_of_ball = attack
 	_last = attack
 	cleared = true

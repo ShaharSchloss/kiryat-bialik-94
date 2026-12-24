@@ -191,6 +191,9 @@ func _kickoff(team: int) -> void:
 		man.busy = 0.0
 		man.lunge = Vector3.ZERO
 		Character.swing(man.parts, 0.0, 0.0)
+		man.node.reset_physics_interpolation()
+	ball.position = _pos
+	ball.reset_physics_interpolation()
 	owner_of_ball = (0 if team == YOURS else 5) + 4
 	controlled = 4
 	_calm = 2.5
@@ -652,6 +655,9 @@ func _resume() -> void:
 	var node: Node3D = men[taker].node
 	node.position = Vector3(_pos.x, 0, _pos.z + -_way(team) * 0.5)
 	node.rotation = Vector3(0, atan2(-(MID.x - _pos.x), -(MID.y - _pos.z)), 0)
+	node.reset_physics_interpolation()
+	ball.position = _pos
+	ball.reset_physics_interpolation()
 	men[taker].busy = 0.0
 	men[taker].think = 0.9
 	owner_of_ball = taker

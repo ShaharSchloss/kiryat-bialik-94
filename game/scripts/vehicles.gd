@@ -82,6 +82,7 @@ func spawn(spec: Dictionary, pos: Vector3, yaw: float) -> CharacterBody3D:
 	get_parent().add_child(node)
 	node.global_position = pos - Vector3(0, Car.pavement(pos), 0)
 	node.rotation.y = yaw
+	node.reset_physics_interpolation()
 	return node
 
 

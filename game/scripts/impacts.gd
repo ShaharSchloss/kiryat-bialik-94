@@ -212,6 +212,7 @@ func _unseat(mover: Dictionary, push: Vector3) -> void:
 	visual.remove_child(rider)
 	add_child(rider)
 	rider.global_position = world
+	rider.reset_physics_interpolation()
 	Character.swing(mover.rider, 0.0, 0.0)
 	var flat := Vector3(push.x, 0, push.z)
 	_tumbled.append({"mover": mover, "rider": rider, "seat": seat, "vel": flat * 0.6 + Vector3(0, 3.5, 0), "t": 0.0})
@@ -245,6 +246,7 @@ func _fallers(delta: float) -> void:
 			visual.add_child(rider)
 			rider.position = entry.seat
 			rider.rotation = Vector3.ZERO
+			rider.reset_physics_interpolation()
 			Character.sit(mover.rider, 1.22, 1.20, 0.60, 0.70, 0.30)
 			visual.rotation.z = 0.0
 			mover.off = false
