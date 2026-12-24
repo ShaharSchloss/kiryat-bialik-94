@@ -404,7 +404,8 @@ func set_inside(building: String) -> void:
 			continue
 		var named := String(node.name)
 		if named.begins_with("Batch_"):
-			if named.begins_with("Batch_in" + building) or named.begins_with("Batch_shell" + building):
+			# The shells of both stay: they also keep the sun out.
+			if named.begins_with("Batch_in" + building) or named.begins_with("Batch_shell"):
 				continue
 		elif box.has_point(node.global_transform * node.get_aabb().get_center()):
 			continue
@@ -590,7 +591,7 @@ func _roof_edge(x0: float, x1: float, z0: float, z1: float, y: float) -> void:
 ## terrace. Room numbers and the inner layout are invented.
 func _main_wing() -> void:
 	var h := 4 * FLOOR_H
-	_zone = "shell200|"
+	_zone = "shell|"
 	_roof_edge(17.4, 36.3, -31.0, 19.6, h)
 	_span(26.0, 35.5, h + 0.25, h + 3.2, -29.5, -18.0, "cream_dark")
 	# The solid parts: back of the wing, and the blocks between the open rooms.
@@ -748,7 +749,7 @@ func _shelter(building: String, x0: float, wall: float, back: float, z_top: floa
 	var z_bottom := z_end + 1.8
 	var door := z_end + 1.6  # the doorway's far side
 	# Walls, floor and ceiling: they keep the sun out, so they cast shadows.
-	_zone = "shell%s|" % building
+	_zone = "shell|"
 	_span(x0 - 0.3, back + 0.3, deep - 0.15, deep, z_end - 0.2, z_far + 0.2, "terrazzo", 1)
 	_span(wall, back + 0.3, -0.2, 0.0, z_end, z_far + 0.2, "int_wall", 1)
 	_span(x0, wall, -0.2, 0.0, z_end, z_bottom, "int_wall", 1)
@@ -887,7 +888,7 @@ func _interior() -> void:
 func _building_100() -> void:
 	var h := 3 * FLOOR_H
 	var two := 2 * FLOOR_H
-	_zone = "shell100|"
+	_zone = "shell|"
 	# Ground floor: an entrance hall with stairs, behind the door facing building 200.
 	# The far side, around a classroom and toilets on each walkable floor.
 	for level in [[0.0, UPPER], [UPPER, two]]:
