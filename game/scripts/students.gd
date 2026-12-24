@@ -336,7 +336,8 @@ func _classrooms() -> void:
 		var zone := "class%d" % floor_index
 		for i in taken[floor_index].size():
 			var desk: Array = taken[floor_index][i]
-			var person := _sit(Vector3(26.1 + desk[0] * 2.2, y, -11.8 + desk[1] * 2.2 + 0.54), 0.475, 0.0,
+			var person := _sit(Vector3(26.1 + desk[0] * 2.2, y,
+				-16.0 + CampusBuilder.DESK_FIRST + desk[1] * CampusBuilder.DESK_GAP + 0.54), 0.475, 0.0,
 				2 if i == 1 else 1, {}, 30.0)
 			person.look = 0.6 if i == 1 else (-0.55 if i == 2 else 0.1)
 			_in_zone(zone, person)

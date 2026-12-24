@@ -16,6 +16,10 @@ const TwoWheelers := preload("res://scripts/two_wheelers.gd")
 
 const FLOOR_H := 3.4
 const FENCE_LAYER := 16  # blocks people and cars, not the camera
+## Desks stand three abreast; the first row this far from the blackboard's end
+## of the room, the next ones this far apart.
+const DESK_FIRST := 3.3
+const DESK_GAP := 1.8
 const FENCE_Z := 24.9  # front fence; students pass between it and the buildings
 const SIDE_FENCE_X := 68.0  # north-west fence, along HaGalil street
 const SIDEWALK_Z := 27.0
@@ -685,7 +689,7 @@ func _flight(base: float, z_from: float, z_to: float, x0 := 21.4) -> void:
 
 ## A classroom behind a corridor wall: `west` and `back` are its near and far
 ## side, z0 its end with the blackboard; it is 12 m long.
-func _classroom(base: float, number: int, west := 24.3, back := 32.0, z0 := -16.0, cols := 3) -> void:
+func _classroom(base: float, number: int, west := 24.3, back := 32.0, z0 := -16.0) -> void:
 	var mid := (west + back) * 0.5
 	_painted(back - 0.04, back - 0.005, base, z0, z0 + 12.0)
 	_painted(west, back, base, z0 + 0.002, z0 + 0.03)
@@ -697,9 +701,30 @@ func _classroom(base: float, number: int, west := 24.3, back := 32.0, z0 := -16.
 	_label("שלום כיתה!", Vector3(mid, base + 1.75, z0 + 0.1), 0.0, 0.22, Color(0.9, 0.92, 0.88))
 	_b(Vector3(1.6, 0.06, 0.7), Vector3(back - 2.4, base + 0.76, z0 + 1.6), "wood", 0)
 	_b(Vector3(1.5, 0.7, 0.05), Vector3(back - 2.4, base + 0.38, z0 + 1.9), "wood", 1)
-	for col in cols:
-		for row in 3:
-			_desk(west + 1.8 + col * 2.2, base, z0 + 4.2 + row * 2.2)
+	var across := minf(2.2, (back - west - 2.5) / 2.0)
+	var first := west + (1.8 if across > 2.0 else 1.35)
+	for spot in _desk_spots("%d" % number):
+		_desk(first + spot.x * across, base, z0 + DESK_FIRST + spot.y * DESK_GAP)
+
+
+## Which rows and columns of a room have a desk: twelve, and in a few rooms
+## (drawn once, so they are the same on every visit) fourteen.
+var _desk_rng: RandomNumberGenerator
+## Desks in each room, by name.
+var desks := {}
+
+
+func _desk_spots(room: String) -> Array:
+	if not _desk_rng:
+		_desk_rng = RandomNumberGenerator.new()
+		_desk_rng.seed = 1994
+	var count := 14 if _desk_rng.randf() < 0.35 else 12
+	desks[room] = count
+	var out := []
+	for i in count:
+		# The last two take the columns away from the door.
+		out.append(Vector2i(i % 3, i / 3) if i < 12 else Vector2i(i - 11, 4))
+	return out
 
 
 ## A pupil's desk and chair.
@@ -779,9 +804,11 @@ func _shelter(building: String, x0: float, wall: float, back: float, z_top: floa
 	var mid := (wall + 0.3 + back) * 0.5
 	_span(mid - 2.0, mid + 2.0, deep + 0.9, deep + 2.1, z_far - 0.08, z_far - 0.04, "board")
 	_label("ממ״ד · כיתה", Vector3(mid, deep + 2.45, z_far - 0.1), PI, 0.3, Color(0.12, 0.12, 0.14))
-	for col in 2:
-		for row in 3:
-			_desk_facing_back(mid - 1.2 + col * 2.4, deep, z_far - 2.6 - row * 1.9)
+	# The shorter of the two shelters has its rows closer together.
+	var apart := 1.7 if z_far - z_end > 9.0 else 1.35
+	var across := 2.2 if back - wall > 7.0 else 1.95
+	for spot in _desk_spots("shelter " + building):
+		_desk_facing_back(mid + (spot.x - 1) * across, deep, z_far - 2.0 - spot.y * apart)
 	_b(Vector3(0.35, 0.08, 1.5), Vector3(mid, -0.25, (z_end + z_far) * 0.5), "glow")
 	_b(Vector3(0.35, 0.08, 1.2), Vector3((x0 + wall) * 0.5, -0.25, z_end + 0.9), "glow")
 	_label("ממ״ד", Vector3((x0 + wall) * 0.5, deep + 2.55, z_end + 0.07), 0.0, 0.3, Color(0.6, 0.1, 0.08))
@@ -993,7 +1020,7 @@ func _building_100() -> void:
 		var ceiling := base + UPPER - (0.17 if level == 0 else 0.03)
 		_span(56.3, 61.0, ceiling, ceiling + 0.015, -8.6, -3.0, "int_wall")
 		_span(56.3, 62.7, ceiling, ceiling + 0.015, -2.0, 10.0, "int_wall")
-		_classroom(base, 101 + level * 10, 56.3, 62.7, -2.0, 2)
+		_classroom(base, 101 + level * 10, 56.3, 62.7, -2.0)
 		_label("כיתה %d" % (101 + level * 10), Vector3(55.9, base + 2.65, 0.1), -PI * 0.5, 0.22, Color(0.12, 0.12, 0.14))
 		_toilets(base, "בנות" if level == 0 else "בנים", 56.3, 61.0, -8.6, 5.6, -5.9, 2)
 		_b(Vector3(0.35, 0.08, 1.5), Vector3(59.5, base + UPPER - 0.2, 4.0), "glow")

@@ -411,14 +411,21 @@ func _run() -> void:
 	_touch(4, main.controls._car_center(), false)
 	await _frames(10)
 	_check("pressing again brings another line", main.talk.text != first and not main.talk.text.is_empty())
+	_check("which is the player's own turn (%s)" % main.talk.text, main.talk.text.begins_with("אני: "))
 	_check("the line is also handed to the voice", not main.talk.spoken.is_empty())
+	main.talk._left = 0.01
+	await _frames(5)
+	_check("the exchange goes on by itself", main.talk.speaker >= 0 and not main.talk.text.begins_with("אני: ")
+		and not main.talk.text.is_empty() and main.talk._rest.is_empty())
+	_check("no unfilled choice is shown (%s)" % main.talk.text, not main.talk.text.contains("{"))
 	var unread: Array = []
 	for group in main.talk._groups.values():
 		for line in group:
-			for female in [false, true]:
-				var said: String = main.talk.reading(line, female)
-				if said == line or said.contains("{") or said.contains("|"):
-					unread.append(line)
+			for turn in (line as String).split(" // "):
+				for female in [false, true]:
+					var said: String = main.talk.reading(turn, female)
+					if said == turn or said.contains("{") or said.contains("|"):
+						unread.append(turn)
 	_check("every line has its voweled reading text %s" % [unread.slice(0, 2)], unread.is_empty())
 	_touch(4, main.controls._voice_rect().get_center(), true)
 	_touch(4, main.controls._voice_rect().get_center(), false)

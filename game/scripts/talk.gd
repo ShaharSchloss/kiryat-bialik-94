@@ -1,6 +1,7 @@
 extends Node
-## Walking up to someone and hearing a line. The lines live in talk/lines.txt so
-## they can be changed without touching code.
+## Walking up to someone and hearing a line, or a short back and forth between
+## them and the player. The lines live in talk/lines.txt so they can be changed
+## without touching code.
 
 const LINES_PATH := "res://talk/lines.txt"
 const REACH := 2.1
@@ -10,6 +11,16 @@ const SETTINGS := "user://settings.cfg"
 ## How each line is to be read, and the name a recording of it would carry.
 const SPEECH_PATH := "res://talk/speech.txt"
 const AUDIO_DIR := "res://talk/audio/"
+## Between the turns of an exchange, and before the player's own turns.
+const NEXT := " // "
+const MINE := "אני: "
+## North-east of the front fence is the street; the school is behind it.
+const OUTSIDE_Z := 25.0
+## What each kind of person talks about, in turn: at school, and in the street.
+const INSIDE_TALK := {"student": ["school", "memory", "school", "joke"], "teacher": ["staff", "teacher"],
+	"guard": ["gate", "guard"], "neighbour": ["neighbour", "grown", "street"]}
+const STREET_TALK := {"student": ["street", "news", "street", "school"],
+	"neighbour": ["news", "neighbour", "grown", "street"]}
 
 var students: Node3D
 var text := ""
@@ -29,7 +40,11 @@ var _queue: Array[AudioStream] = []
 var _groups := {}
 var _decks := {}
 var _left := 0.0
-var _turn := 0
+## How many times each kind has been spoken to, at school and outside.
+var _counts := {}
+## The turns of the exchange still to come, and how many have been said.
+var _rest: Array = []
+var _said := 0
 var _greeted := {}
 var _rng := RandomNumberGenerator.new()
 
@@ -50,12 +65,44 @@ func _ready() -> void:
 		elif not group.is_empty():
 			_groups[group].append(line)
 	for raw in FileAccess.get_file_as_string(SPEECH_PATH).split("\n"):
-		var cells := raw.strip_edges().split("|", true, 2)
+		var cells := _cells(raw.strip_edges())
 		if cells.size() == 3 and not raw.begins_with("#"):
 			_speech[cells[1]] = [cells[0], cells[2]]
 	_player = AudioStreamPlayer.new()
 	add_child(_player)
 	_player.finished.connect(_play_next)
+
+
+## A row of speech.txt cut in three at its bars, leaving the {a|b} choices whole.
+static func _cells(row: String) -> PackedStringArray:
+	var cells := PackedStringArray()
+	var depth := 0
+	var from := 0
+	for i in row.length():
+		match row[i]:
+			"{":
+				depth += 1
+			"}":
+				depth -= 1
+			"|":
+				if depth == 0 and cells.size() < 2:
+					cells.append(row.substr(from, i - from))
+					from = i + 1
+	cells.append(row.substr(from))
+	return cells
+
+
+## {for a man|for a woman}, chosen by who is being spoken to.
+static func worded(line: String, female: bool) -> String:
+	var out := line
+	while out.contains("{"):
+		var from := out.find("{")
+		var to := out.find("}", from)
+		if to < 0:
+			break
+		var choice := out.substr(from + 1, to - from - 1).split("|")
+		out = out.left(from) + choice[1 if female and choice.size() > 1 else 0] + out.substr(to + 1)
+	return out
 
 
 ## Lines of a group come out in a shuffled order, each once before any repeats.
@@ -78,21 +125,43 @@ func say(index: int, listener: Vector3) -> void:
 	var first := speaker != index
 	speaker = index
 	students.address(index, listener)
+	# Pressing again in the middle of an exchange moves it on.
+	if not first and not _rest.is_empty():
+		_next_turn()
+		return
 	var kind: String = students.kind_of(index)
+	var outside: bool = (students.position_of(index) as Vector3).z > OUTSIDE_Z
+	var talk: Dictionary = STREET_TALK if outside and STREET_TALK.has(kind) else INSIDE_TALK
+	var cycle: Array = talk.get(kind, talk["student"])
+	var key := "%s %s" % [kind, outside]
+	var count: int = _counts.get(key, 0)
+	_counts[key] = count + 1
+	_rest = Array(_draw_line_from(cycle[count % cycle.size()]).split(NEXT))
+	_said = 0
+	var hello := ""
+	if first and kind == "student" and not _greeted.has(index):
+		hello = _draw_line_from("hello")
+		_greeted[index] = true
+	_next_turn(hello)
+
+
+## The next turn of the exchange: theirs, then the player's, and so on.
+func _next_turn(hello := "") -> void:
+	var mine := _said % 2 == 1
+	_said += 1
+	var female: bool = students.female_of(speaker)
 	_parts.clear()
-	if kind != "student":
-		_parts.append(_draw_line_from(kind))
-	else:
-		# The talk of the day every other time, stories and jokes in between.
-		_parts.append(_draw_line_from(["topic", "memory", "topic", "joke"][_turn % 4]))
-		_turn += 1
-		if first and not _greeted.has(index):
-			_parts.push_front(_draw_line_from("hello"))
-			_greeted[index] = true
-	text = " ".join(_parts)
+	if not hello.is_empty():
+		_parts.append(hello)
+	_parts.append(_rest.pop_front())
+	var shown := _parts.map(func(line: String) -> String: return worded(line, female))
+	text = (MINE if mine else "") + " ".join(shown)
 	# Long enough to be read out to the end, at an unhurried pace.
-	_left = clampf(3.0 + text.length() * 0.1, SECONDS, 13.0)
-	_speak()
+	if _rest.is_empty():
+		_left = clampf(3.0 + text.length() * 0.1, SECONDS, 13.0)
+	else:
+		_left = clampf(2.5 + text.length() * 0.1, 3.5, 11.0)
+	_speak(mine)
 
 
 func toggle_mute() -> void:
@@ -118,27 +187,21 @@ func _recording(line: String, female: bool) -> String:
 	return ""
 
 
-## A line as it should sound: with vowel points, worded for who is speaking.
+## A line as it should sound: with vowel points, worded for who it is said by or to.
 func reading(line: String, female: bool) -> String:
-	var out: String = _speech[line][1] if _speech.has(line) else line
-	while out.contains("{"):
-		var from := out.find("{")
-		var to := out.find("}", from)
-		if to < 0:
-			break
-		var choice := out.substr(from + 1, to - from - 1).split("|")
-		out = out.left(from) + choice[1 if female and choice.size() > 1 else 0] + out.substr(to + 1)
-	return out
+	return worded(_speech[line][1] if _speech.has(line) else line, female)
 
 
 ## Aloud: ready-made recordings when every part has one, otherwise the device's
 ## own Hebrew voice (web/voice.js), only slightly higher or lower by character.
-func _speak() -> void:
+## `mine` is the player's own turn, in a young man's voice.
+func _speak(mine := false) -> void:
 	_hush_voice()
 	spoken = ""
 	if muted:
 		return
-	var female: bool = students.female_of(speaker)
+	var other: bool = students.female_of(speaker)
+	var female := other and not mine
 	var files := _parts.map(func(line: String) -> String: return _recording(line, female))
 	if not files.has(""):
 		playing = files[0]
@@ -146,11 +209,12 @@ func _speak() -> void:
 			_queue.append(load(path))
 		_play_next()
 		return
-	var said: Array = _parts.map(func(line: String) -> String: return reading(line, female))
+	# The {a|b} choices go by the one being spoken to, whoever is speaking.
+	var said: Array = _parts.map(func(line: String) -> String: return reading(line, other))
 	spoken = " ".join(said)
-	var grown: bool = students.kind_of(speaker) != "student"
+	var grown: bool = students.kind_of(speaker) != "student" and not mine
 	var pitch := (1.0 if female else 0.9) if grown else (1.07 if female else 0.97)
-	pitch += ((speaker * 37) % 5 - 2) * 0.02
+	pitch += 0.0 if mine else ((speaker * 37) % 5 - 2) * 0.02
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval("window.kbVoice && window.kbVoice.say(%s, %s, %.2f)"
 			% [JSON.stringify(spoken), "true" if female else "false", pitch])
@@ -178,6 +242,7 @@ func stop() -> void:
 		return
 	speaker = -1
 	text = ""
+	_rest.clear()
 	students.hush()
 	_hush_voice()
 
@@ -187,7 +252,9 @@ func update(listener: Vector3, delta: float) -> void:
 		return
 	_left -= delta
 	var at: Vector3 = students.position_of(speaker)
-	if _left <= 0.0 or at.distance_to(listener) > LEAVE:
+	if at.distance_to(listener) > LEAVE or (_left <= 0.0 and _rest.is_empty()):
 		stop()
-	else:
-		students.address(speaker, listener)
+		return
+	students.address(speaker, listener)
+	if _left <= 0.0:
+		_next_turn()
