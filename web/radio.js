@@ -49,8 +49,8 @@
     if (audio.getAttribute('src') !== src) audio.src = src;
     else seek();
     if (held) {
-      // "The disc plays - switch to the radio"
-      label('\u266b \u05d4\u05d3\u05d9\u05e1\u05e7 \u05e9\u05dc\u05da \u00b7 \u05dc\u05e2\u05d1\u05d5\u05e8 \u05dc\u05e8\u05d3\u05d9\u05d5');
+      // "Disc - to the radio", short enough to stay clear of the player
+      label('\u266b \u05d3\u05d9\u05e1\u05e7 \u00b7 \u05dc\u05e8\u05d3\u05d9\u05d5');
       sync();
       return;
     }

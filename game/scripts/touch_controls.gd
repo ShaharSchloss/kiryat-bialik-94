@@ -382,8 +382,9 @@ func _draw() -> void:
 		_centered(_match_label, go.get_center() + Vector2(0, 11.0 * _ui()), int(32 * _ui()))
 	_centered("קול: כבוי" if voice_muted else "קול: פועל", voice.get_center() + Vector2(0, 9.0 * _ui()),
 		int(26 * _ui()), Color(0.75, 0.73, 0.70) if voice_muted else Color(0.98, 0.93, 0.80))
-	if _area_time > 0.0:
-		_right("ניר עם, קריית ביאליק", Vector2(size.x - 30.0, size.y - 220.0), 34,
+	# (where a shop's button stands there is no room for the name)
+	if _area_time > 0.0 and _extra.is_empty():
+		_right("ניר עם, קריית ביאליק", Vector2(size.x - 30.0, size.y - 250.0), 34,
 			Color(1.0, 0.95, 0.85, minf(_area_time, 1.0)))
 	if size.y > size.x:
 		_centered("מומלץ לסובב את הטלפון לרוחב", Vector2(size.x * 0.5, RADAR_RADIUS * _ui() * 2.0 + 80.0), 40)
