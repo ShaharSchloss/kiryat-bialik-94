@@ -1,17 +1,21 @@
 extends SceneTree
 const CampusBuilder := preload("res://scripts/campus_builder.gd")
 ## Smoke test: drives the game with synthetic touches and saves screenshots.
-## Run: godot --path game -s tests/smoke.gd -- <output_dir>
+## Run: godot --path game -s tests/smoke.gd -- <output_dir> [parts...]
+## With part names (school, hood, duel, streets, shops, crashes, rides, football)
+## only those run, so that several can run side by side.
 
 var out := "/tmp/shots"
 var main: Node
 var failures := 0
+var parts: Array = []
 
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() > 0:
 		out = args[0]
+		parts = args.slice(1)
 	DirAccess.make_dir_recursive_absolute(out)
 	main = load("res://main.tscn").instantiate()
 	root.add_child(main)
@@ -97,6 +101,32 @@ func _run() -> void:
 	var size: Vector2 = main.controls.size
 	await _shot("01_start")
 
+	if _wanted("school"):
+		await _school(player, car, size)
+	if _wanted("hood"):
+		await _neighbourhood()
+	if _wanted("duel"):
+		await _one_on_one()
+	if _wanted("streets"):
+		await _living_streets()
+	if _wanted("shops"):
+		await _shops()
+	if _wanted("crashes"):
+		await _bumps_and_crashes()
+	if _wanted("rides"):
+		await _taking_rides()
+	if _wanted("football"):
+		await _five_a_side()
+
+	print("FAILURES: %d" % failures)
+	quit(1 if failures > 0 else 0)
+
+
+func _wanted(part: String) -> bool:
+	return parts.is_empty() or part in parts
+
+
+func _school(player: Node3D, car: Node3D, size: Vector2) -> void:
 	var start := player.global_position
 	_touch(0, Vector2(200, size.y - 200), true)
 	_drag(0, Vector2(200, size.y - 320), Vector2(0, -120))
@@ -614,16 +644,6 @@ func _run() -> void:
 	await _frames(20)
 	_check("button exits car", not main.driving and player.visible)
 
-	await _neighbourhood()
-	await _one_on_one()
-	await _living_streets()
-	await _bumps_and_crashes()
-	await _taking_rides()
-	await _five_a_side()
-
-	print("FAILURES: %d" % failures)
-	quit(1 if failures > 0 else 0)
-
 
 const Hood := preload("res://scripts/neighbourhood.gd")
 
@@ -736,6 +756,26 @@ func _one_on_one() -> void:
 	_check("the match starts with the ball in your hands", ball.active and ball.owner_of_ball == 0
 		and ball.button_label() == "זריקה" and main.controls._match_label == "יציאה")
 	await _shot("53_match")
+	_check("the court is seen from close behind", main.camera_rig.global_position.distance_to(player.global_position) < 6.5
+		and not main.controls._radar_map.visible)
+	var him: Node3D = ball._pair[0].root
+	var from := player.global_position
+	_touch(0, Vector2(200, main.controls.size.y - 200), true)
+	_drag(0, Vector2(200, main.controls.size.y - 40), Vector2(0, 160))
+	await _frames(60)
+	_check("walking on the court is slower than in the street (%.1f m/s)" % player.velocity.length(),
+		player.velocity.length() > 2.0 and player.velocity.length() < 3.2)
+	_touch(0, Vector2(200, main.controls.size.y - 40), false)
+	await _frames(20)
+	ball._check_ball()
+	_check("the opponent leaves you room at the start (%.1f m)" % him.position.distance_to(player.global_position),
+		him.position.distance_to(player.global_position) > 1.9)
+	_touch(3, main.controls._car_center(), true)
+	_touch(3, main.controls._car_center(), false)
+	await _frames(6)
+	_check("a quick tap is a shot too, let go near the top", ball._let_go and main.controls._meter >= 0.0)
+	await _frames(40)
+	_check("and it leaves the hand", ball.owner_of_ball != 0 or ball._in_shot)
 	ball._rng.seed = 7
 	var scored := 0
 	for attempt in 8:
@@ -778,6 +818,90 @@ func _one_on_one() -> void:
 	await _frames(20)
 	_check("leaving gives back the walking and the casual game", not ball.active and main.game.sport == 1
 		and main.controls._match_label == "1 על 1")
+
+
+const Wardrobe := preload("res://scripts/wardrobe.gd")
+
+
+## The hairdresser, the disc shop and the clothes shop.
+func _shops() -> void:
+	var player: CharacterBody3D = main.player
+	var kept: Dictionary = Wardrobe.worn.duplicate()
+	var file := FileAccess.get_file_as_bytes(Wardrobe.PATH) if FileAccess.file_exists(Wardrobe.PATH) else PackedByteArray()
+	Wardrobe.wear(Wardrobe.FRESH)
+	player.dress()
+	for name in Hood.SHOPS:
+		player.global_position = Vector3(Hood.SHOPS[name], 0.2, 57.6)
+		main.camera_rig.snap_to(player, PI)
+		await _frames(15)
+		_check("the %s shop offers its button" % name, main.controls._extra == [main.SHOP_BUTTON[name]])
+		await _shot("70_%s" % name)
+	player.global_position = Vector3(Hood.PIZZA.x, 0.2, 57.6)
+	await _frames(10)
+	_check("the pizza place offers none", main.controls._extra.is_empty())
+
+	# Through the open front to the chair, on foot.
+	player.global_position = Vector3(18.6, 0.2, 57.0)
+	await _walk_route([Vector3(18.6, 0, 60.4)], 300)
+	_check("one can walk into the hairdresser's", player.global_position.z > 59.7)
+	_tap(main.controls._extra_center(0))
+	await _frames(20)
+	var shop: Control = main.shop
+	_check("the button seats you in the chair", shop.kind == "hair" and player.global_position.distance_to(Hood.CHAIR) < 0.3
+		and not main.controls.visible)
+	var tile: Array = shop._spots[2]
+	_tap((tile[0] as Rect2).get_center())
+	await _frames(6)
+	_check("a tap on a cut shows it (%s)" % Wardrobe.name_of("hair_style", Wardrobe.worn.hair_style),
+		Wardrobe.worn.hair_style == Wardrobe.CUTS[2][0])
+	await _shot("71_hair")
+	_tap((shop._spots[-1][0] as Rect2).get_center())
+	await _frames(10)
+	_check("changing your mind brings the old cut back", shop.kind.is_empty() and Wardrobe.worn == Wardrobe.FRESH
+		and main.controls.visible)
+	_tap(main.controls._extra_center(0))
+	await _frames(20)
+	_tap((shop._spots[3][0] as Rect2).get_center())
+	await _frames(6)
+	_tap((shop._spots[-2][0] as Rect2).get_center())
+	await _frames(10)
+	_check("taking it keeps it", shop.kind.is_empty() and Wardrobe.worn.hair_style == Wardrobe.CUTS[3][0])
+
+	player.global_position = Vector3(38.0, 0.2, 57.6)
+	await _frames(10)
+	_tap(main.controls._extra_center(0))
+	await _frames(20)
+	_check("the clothes shop opens", shop.kind == "clothes")
+	var before: Dictionary = Wardrobe.worn.duplicate()
+	_tap((shop._spots[0][0] as Rect2).get_center())
+	await _frames(6)
+	_check("the next outfit goes on, the hair stays", Wardrobe.set_of(Wardrobe.worn) == 1
+		and Wardrobe.worn.hair_style == before.hair_style and Wardrobe.worn.top != before.top)
+	await _shot("72_clothes")
+	for i in Wardrobe.SETS.size():
+		shop._step_set(1)
+	_check("the outfits go round", Wardrobe.set_of(shop.choice) == 1)
+	for key in ["top", "bottom", "shoes", "bag"]:
+		var first: int = shop.choice[key]
+		var n: int = Wardrobe.KINDS[key].size() if Wardrobe.KINDS.has(key) else Wardrobe.COLORS[key].size() + 1
+		for i in n:
+			shop._step(key, 1)
+		_check("and so do the %s" % key, shop.choice[key] == first)
+	_tap((shop._spots[-2][0] as Rect2).get_center())
+	await _frames(10)
+	var chosen: Dictionary = Wardrobe.worn.duplicate()
+	Wardrobe.wear(Wardrobe.FRESH)
+	Wardrobe.load_saved()
+	_check("the look is still there on the next visit", Wardrobe.worn == chosen and chosen != Wardrobe.FRESH)
+	await _walk_route([Vector3(38.0, 0, 55.0)], 200)
+	_check("and you walk on in it", player.global_position.z < 56.2)
+	# The tests leave the device's own choice as it was.
+	if file.is_empty():
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(Wardrobe.PATH))
+	else:
+		FileAccess.open(Wardrobe.PATH, FileAccess.WRITE).store_buffer(file)
+	Wardrobe.wear(kept)
+	player.dress()
 
 
 ## Traffic, passers-by and animals out in the streets.

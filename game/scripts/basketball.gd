@@ -22,6 +22,17 @@ const CIRCLE := 1.8
 const TARGET := 11
 const BALL_R := 0.13
 const GRAVITY := 11.0
+## Thumbs on glass need time: the ball, the jumps and the opponent all run at
+## this share of real time, and the player walks and runs to match.
+const PACE := 0.72
+const YOUR_PACE := 0.80
+## The ball and the ring under your feet are drawn larger than life.
+const BALL_LOOK := 1.6
+## A jump lasts this long, and the best moment to let go is at its top.
+const AIR := 0.75
+const BEST := 0.35
+## A tap is not a held button: the ball leaves the hand no sooner than this.
+const SOONEST := 0.27
 const YOU := 0
 const HIM := 1
 
@@ -62,6 +73,10 @@ var _attack_time := 0.0
 var _release_at := 0.35
 var _block_in := -1.0
 var _dribble := 0.0
+var _let_go := false  # the button is up, the ball leaves at SOONEST
+var _grace := 0.0  # the opponent leaves the ball alone just after you get it
+var _ring: MeshInstance3D
+var _spot_mark: MeshInstance3D  # under the ball, to tell how high it is
 
 
 func _ready() -> void:
@@ -120,7 +135,67 @@ func start(player: Node3D) -> void:
 	_pair[1].root.rotation.y = PI * 0.5
 	_pair[1].root.reset_physics_interpolation()
 	Character.swing(_pair[1], 0.0, 0.0)
+	_mark_up()
 	restart()
+
+
+## A ring under the player and a dark spot under the ball.
+func _mark_up() -> void:
+	_ball.scale = Vector3.ONE * BALL_LOOK
+	if _ring == null:
+		_ring = _flat_mark(0.52, 0.40, Color(1.0, 0.86, 0.25, 0.9))
+		_spot_mark = _flat_mark(0.24, 0.0, Color(0.05, 0.02, 0.02, 0.6))
+	_ring.visible = true
+	_spot_mark.visible = true
+
+
+func _flat_mark(outer: float, inner: float, color: Color) -> MeshInstance3D:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in 28:
+		var a := Vector3(cos(TAU * k / 28.0), 0, sin(TAU * k / 28.0))
+		var b := Vector3(cos(TAU * (k + 1) / 28.0), 0, sin(TAU * (k + 1) / 28.0))
+		for p in [a * inner, a * outer, b * outer, a * inner, b * outer, b * inner]:
+			tool.set_normal(Vector3.UP)
+			tool.add_vertex(p)
+	var mark := MeshInstance3D.new()
+	mark.mesh = tool.commit()
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = color
+	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	paint.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mark.material_override = paint
+	mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mark.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(mark)
+	return mark
+
+
+## Where the camera stands and what it looks at: behind whoever is further from
+## the basket, close enough to read both figures, with the ring in the picture.
+func camera() -> Array:
+	var hoop := rim()
+	var out := 0.0
+	for at in [_player.global_position, _pair[0].root.position]:
+		out = maxf(out, absf(at.z - hoop.z))
+	out = clampf(out, 2.6, 11.0)
+	var you := _player.global_position
+	var him: Vector3 = _pair[0].root.position
+	var mid := lerpf(you.x, him.x, 0.3)
+	var side := lerpf(hoop.x, mid, 0.8)
+	var back := hoop.z + inward() * (out + 4.1)
+	return [Vector3(side, 3.5, back), Vector3(lerpf(hoop.x, mid, 0.62), 1.15, back - inward() * 7.0)]
+
+
+## How far the shot being held has come, 0 to 1, with BEST at `sweet()`; -1 when
+## there is none.
+func meter() -> float:
+	return clampf(_jump[YOU] / 0.72, 0.0, 1.0) if _shooting[YOU] else -1.0
+
+
+static func sweet() -> float:
+	return BEST / 0.72
 
 
 func restart() -> void:
@@ -137,6 +212,9 @@ func stop() -> void:
 	active = false
 	over = false
 	flash = ""
+	_ball.scale = Vector3.ONE
+	_ring.visible = false
+	_spot_mark.visible = false
 	_player.set_jump(0.0)
 	for i in _pair.size():
 		var person: Dictionary = _pair[i]
@@ -169,7 +247,7 @@ func button_label() -> String:
 func _check_ball() -> void:
 	var attack: int = _next_attack
 	var top := _spot(9.0, 0.0)
-	var guard := _spot(7.3, 0.0)
+	var guard := _spot(6.9, 0.0)
 	_player.global_position = (top if attack == YOU else guard) + Vector3(0, 0.05, 0)
 	_player.velocity = Vector3.ZERO
 	_player.rotation.y = camera_yaw() if attack == YOU else camera_yaw() + PI
@@ -187,7 +265,9 @@ func _check_ball() -> void:
 	_block_in = -1.0
 	frozen = 0.0
 	_attack_time = 0.0
-	_think = 0.7
+	_think = 0.9
+	_grace = 2.0
+	_let_go = false
 	_goal = him.position
 
 
@@ -206,11 +286,12 @@ func press() -> void:
 			_say("קודם אל מעבר לקשת", 1.2)
 			return
 		_shooting[YOU] = true
+		_let_go = false
 		_jump[YOU] = 0.0
 		# The defender may go up with you.
 		var him: Vector3 = _pair[0].root.position
-		if him.distance_to(_player.global_position) < 2.0 and _rng.randf() < 0.55:
-			_block_in = _rng.randf_range(0.04, 0.3)
+		if him.distance_to(_player.global_position) < 2.0 and _rng.randf() < 0.35:
+			_block_in = _rng.randf_range(0.10, 0.34)
 	elif _shooting[HIM]:
 		_jump[YOU] = 0.0
 	else:
@@ -219,17 +300,20 @@ func press() -> void:
 
 func release() -> void:
 	if active and _shooting[YOU]:
-		_shoot(YOU)
+		if _jump[YOU] < SOONEST:
+			_let_go = true
+		else:
+			_shoot(YOU)
 
 
 func _steal() -> void:
 	var him: Vector3 = _pair[0].root.position
 	var at := _player.global_position
-	if owner_of_ball == HIM and at.distance_to(him) < 1.45 and _rng.randf() < 0.3:
+	if owner_of_ball == HIM and at.distance_to(him) < 1.7 and _rng.randf() < 0.5:
 		_take(YOU)
 		_say("חטיפה!", 1.0)
 	else:
-		frozen = 0.45
+		frozen = 0.3
 
 
 # ---------------------------------------------------------------- shooting
@@ -247,8 +331,8 @@ func _contest(side: int) -> float:
 static func spread_of(distance: float, timing: float, contest: float, layup: bool) -> float:
 	if layup:
 		return 0.07 + contest * 0.12
-	var off := clampf(absf(timing - 0.35) / 0.35, 0.0, 1.0)
-	return 0.085 + distance * 0.013 + off * 0.17 + contest * 0.13
+	var off := clampf(absf(timing - BEST) / 0.35, 0.0, 1.0)
+	return 0.085 + distance * 0.013 + off * 0.17 + contest * 0.10
 
 
 func _shoot(side: int) -> void:
@@ -279,7 +363,7 @@ func _shoot(side: int) -> void:
 	var layup := flat < 2.4 and (moving > 1.0 or side == HIM)
 	var spread := spread_of(flat, timing if side == YOU else _release_at, _contest(side), layup)
 	if side == HIM:
-		spread += 0.035
+		spread += 0.06
 	var aim := hoop + Vector3(_rng.randfn(0.0, spread), 0.0, _rng.randfn(0.0, spread))
 	if flat < 0.9:  # too close under the ring to arc it
 		aim = hoop + Vector3(_rng.randfn(0.0, spread * 0.7), 0.0, _rng.randfn(0.0, spread * 0.7))
@@ -306,7 +390,9 @@ func _made() -> void:
 
 # ---------------------------------------------------------------- each frame
 
-func update(delta: float) -> void:
+func update(real: float) -> void:
+	var delta := real * PACE
+	_grace -= delta
 	_flash_left -= delta
 	if _flash_left <= 0.0:
 		flash = ""
@@ -332,6 +418,8 @@ func update(delta: float) -> void:
 		Character.swing(_pair[0], 0.0, 0.0)
 	_ball.position = _pos
 	_ball.rotate_x(maxf(_vel.length(), 2.0) * delta * 3.0)
+	_ring.position = Vector3(_player.global_position.x, 0.05, _player.global_position.z)
+	_spot_mark.position = Vector3(_pos.x, 0.045, _pos.z)
 
 
 func _jumps(delta: float) -> void:
@@ -343,14 +431,14 @@ func _jumps(delta: float) -> void:
 		if _jump[side] < 0.0:
 			continue
 		_jump[side] += delta
-		if _shooting[side] and _jump[side] >= (0.72 if side == YOU else _release_at):
+		if _shooting[side] and _jump[side] >= ((SOONEST if _let_go else 0.72) if side == YOU else _release_at):
 			_shoot(side)
-		if _jump[side] > 0.75:
+		if _jump[side] > AIR:
 			_jump[side] = -1.0
 	var height := [0.0, 0.0]
 	for side in 2:
 		if _jump[side] >= 0.0:
-			height[side] = sin(PI * _jump[side] / 0.75) * 0.5
+			height[side] = sin(PI * _jump[side] / AIR) * 0.5
 	_player.set_jump(height[YOU])
 	if _jump[YOU] >= 0.0:
 		_player.reach_up()
@@ -385,7 +473,8 @@ func _take(side: int) -> void:
 	_last = side
 	_in_shot = false
 	_attack_time = 0.0
-	_think = 0.25
+	_think = 0.35
+	_grace = 1.6
 	_goal = _where(HIM)
 
 
@@ -396,7 +485,7 @@ func _pick_up() -> void:
 		var at := _where(side)
 		if side == YOU and frozen > 0.0:
 			continue
-		if Vector2(_pos.x - at.x, _pos.z - at.z).length() < (0.95 if side == YOU else 0.75):
+		if Vector2(_pos.x - at.x, _pos.z - at.z).length() < (1.15 if side == YOU else 0.75):
 			_take(side)
 			return
 
@@ -488,13 +577,13 @@ func _opponent(delta: float) -> void:
 	elif owner_of_ball == YOU:
 		# Stand between you and the basket, a moment behind.
 		if _think <= 0.0:
-			_think = _rng.randf_range(0.12, 0.3)
+			_think = _rng.randf_range(0.2, 0.45)
 			var toward := (hoop - you)
 			toward.y = 0.0
-			_goal = you + toward.normalized() * minf(1.15, toward.length() * 0.6)
-		_walk(_goal, 4.1, you, delta)
+			_goal = you + toward.normalized() * minf(1.5, toward.length() * 0.6)
+		_walk(_goal, 3.9, you, delta)
 		var still := Vector2(_player.velocity.x, _player.velocity.z).length() < 0.6
-		if still and not _shooting[YOU] and him.distance_to(you) < 1.45 and _rng.randf() < 0.22 * delta:
+		if still and _grace <= 0.0 and not _shooting[YOU] and him.distance_to(you) < 1.6 and _rng.randf() < 0.12 * delta:
 			_take(HIM)
 			_say("היריב חטף", 1.0)
 	else:
@@ -546,4 +635,4 @@ func _attack(delta: float, him: Vector3, you: Vector3, hoop: Vector3) -> void:
 		if round.dot(wall) > 0.0:
 			round = -round
 		next = him + round * 1.5 + ahead.normalized() * 0.3
-	_walk(next, 4.9 if _rush else 3.3, hoop, delta)
+	_walk(next, 4.4 if _rush else 3.1, hoop, delta)

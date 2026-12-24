@@ -177,6 +177,7 @@ func _campus_materials() -> void:
 	blob.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_mats["blob"] = blob
 	_mats["glass"] = _flat(Color(0.16, 0.24, 0.29), 0.1, 0.6)
+	_mats["mirror"] = _flat(Color(0.66, 0.71, 0.72), 0.12, 0.35)
 	_mats["frame"] = _flat(Color(0.88, 0.87, 0.82), 0.6)
 	_mats["teal"] = _flat(Color(0.09, 0.40, 0.42), 0.45, 0.4)
 	_mats["fence"] = _flat(Color(0.46, 0.48, 0.50), 0.4, 0.7)

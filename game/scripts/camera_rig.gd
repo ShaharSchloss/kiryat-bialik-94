@@ -59,12 +59,12 @@ func snap_to(target: Node3D, new_yaw: float) -> void:
 
 
 ## The fixed view of a match: from `from`, looking at `at`.
-func watch(from: Vector3, at: Vector3, delta: float, angle := 70.0) -> void:
+func watch(from: Vector3, at: Vector3, delta: float, angle := 70.0, quick := 5.0) -> void:
 	_camera.fov = angle
 	var size := get_viewport().get_visible_rect().size
 	_camera.keep_aspect = Camera3D.KEEP_WIDTH if size.y > size.x else Camera3D.KEEP_HEIGHT
 	_arm.spring_length = 0.0
-	global_position = global_position.lerp(from, clampf(5.0 * delta, 0.0, 1.0))
+	global_position = global_position.lerp(from, clampf(quick * delta, 0.0, 1.0))
 	var way := at - global_position
 	rotation = Vector3(atan2(way.y, Vector2(way.x, way.z).length()), atan2(-way.x, -way.z), 0)
 	_camera.rotation = Vector3.ZERO

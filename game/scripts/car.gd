@@ -5,6 +5,7 @@ extends CharacterBody3D
 const Fleet := preload("res://scripts/fleet.gd")
 const Bikes := preload("res://scripts/bike_90s.gd")
 const Character := preload("res://scripts/character.gd")
+const Wardrobe := preload("res://scripts/wardrobe.gd")
 const Dents := preload("res://scripts/dents.gd")
 
 ## Struck something at `speed` m/s; `normal` points away from it.
@@ -25,6 +26,7 @@ var spec := {"kind": "car", "paint": "car_red"}
 var active := false
 var _visual: Node3D
 var _rider: Node3D
+var _rider_look := -1  # the Wardrobe.version the rider is dressed in
 var _driver: MeshInstance3D
 var _wheels: Array[Node3D] = []
 var _radius: Array[float] = []
@@ -152,9 +154,16 @@ func _build_bike(mats: Dictionary) -> void:
 		_wheels.append(spin)
 		_radius.append(info[1])
 
-	# The player in the saddle, leaning to the handlebar.
+	_seat_rider()
+
+
+## The player in the saddle, leaning to the handlebar.
+func _seat_rider() -> void:
+	if _rider:
+		_rider.queue_free()
+	_rider_look = Wardrobe.version
 	var scooter: bool = spec.kind == "scooter"
-	var rider := Character.make({"bag": Color(0.48, 0.06, 0.07)})
+	var rider := Character.make(Wardrobe.look())
 	_rider = rider.root
 	var seat := Vector2(0.80, 0.36) if scooter else Vector2(0.93, 0.28)  # height, z
 	_rider.position = Vector3(0, seat.x - 0.84, seat.y - 0.03)
@@ -293,6 +302,8 @@ func drive(throttle: float, steer: float, handbrake: bool, delta: float) -> void
 		if fallen:
 			lean = 1.38
 		_visual.rotation.z = lerpf(_visual.rotation.z, lean, clampf(6.0 * delta, 0.0, 1.0))
+		if active and _rider_look != Wardrobe.version:  # been to the shops since
+			_seat_rider()
 		_rider.visible = active
 	else:
 		_driver.visible = active

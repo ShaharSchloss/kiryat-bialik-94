@@ -21,7 +21,7 @@ const OUTSIDE_Z := 25.0
 ## without either when anyone can say it.
 const INSIDE_TALK := {"student": ["school"], "teacher": ["teacher", "grown"], "guard": ["gate", "grown"],
 	"neighbour": ["grown"],
-	"kiosk": ["kiosk"], "pizza": ["pizza"], "video": ["video"], "window": ["window"]}
+	"barber": ["grown"], "kiosk": ["kiosk"], "pizza": ["pizza"], "video": ["video"], "window": ["window"]}
 const STREET_TALK := {"student": ["street", "street", "school"]}
 
 var students: Node3D

@@ -11,7 +11,7 @@ extends RefCounted
 ## 4 baggy jeans, 5 track pants), shoes (0 trainers, 1 high-tops, 2 boots,
 ## 3 sandals), face (0, 1, 4, 5 boys; 2, 3, 6, 7 girls; 8 man, 9 woman),
 ## hair_style (0 crop, 1 curtains, 2 curls, 3 mullet, 4 long, 5 ponytail,
-## 6 coils, 7 buzz, 8 bob, 9 braids, 10 receding).
+## 6 coils, 7 buzz, 8 bob, 9 braids, 10 receding, 11 gelled spikes, 12 bowl cut).
 
 const Person := preload("res://shaders/person.gdshader")
 const Atlas := preload("res://textures/people.png")
@@ -93,8 +93,10 @@ const HAIRLINES := [
 	[[0, 0.80], [20, 0.77], [45, 0.66], [68, 0.44], [90, 0.26], [120, 0.18], [180, 0.14]],
 	[[0, 0.83], [35, 0.80], [65, 0.66], [90, 0.56], [120, 0.34], [180, 0.22]],
 	[[0, 0.985], [35, 0.95], [55, 0.80], [90, 0.60], [120, 0.42], [180, 0.30]],
+	[[0, 0.82], [35, 0.79], [65, 0.67], [90, 0.60], [120, 0.42], [180, 0.28]],
+	[[0, 0.665], [40, 0.66], [65, 0.60], [90, 0.545], [120, 0.50], [180, 0.47]],
 ]
-const HAIR_THICK := [0.009, 0.019, 0.030, 0.013, 0.017, 0.011, 0.032, 0.0035, 0.018, 0.008, 0.006]
+const HAIR_THICK := [0.009, 0.019, 0.030, 0.013, 0.017, 0.011, 0.032, 0.0035, 0.018, 0.008, 0.006, 0.012, 0.026]
 
 
 class Part:
@@ -345,6 +347,13 @@ static func _hair(part: Part, style: int, detail: bool) -> void:
 					depth *= 1.0 + 0.13 * sin(k * 3.0 + i * 1.9) * sin(i * 3.4 + k * 1.7)
 			elif style == 9 and detail:  # rows of small braids close to the head
 				depth *= 1.0 + 0.55 * absf(sin(k * PI * 0.5))
+			elif style == 11 and f > 0.25:  # gel: tufts standing up on top
+				var top := smoothstep(0.25, 0.75, f) * (1.0 - 0.45 * absf(deg) / 180.0)
+				depth += 0.030 * top * absf(sin(k * PI / 4.0 + (i % 2) * PI * 0.5))
+			elif style == 12:  # one length all round, thick right down to its edge
+				depth = thick * (0.55 + 0.45 * sin(clampf(f * 1.5, 0.0, 1.0) * PI * 0.5)) + 0.002
+				if detail:
+					depth *= 1.0 + 0.05 * sin(k * 2.6)
 			elif i > 0 and i < steps and detail:
 				depth *= 1.0 + 0.16 * sin(k * 2.1 + i * 0.7)
 			var at := p + out * depth

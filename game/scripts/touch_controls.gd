@@ -65,6 +65,11 @@ var _match_label := ""
 ## Further buttons above the two usual ones, and the strength of a shot.
 var _extra: Array = []
 var _power := 0.0
+## One against one: a bigger main button, no radar over the court, and a bar
+## that shows when to let go of a shot.
+var _duel := false
+var _meter := -1.0
+var _sweet := 0.5
 ## Shown on the voice switch; main.gd keeps it in step with the saved choice.
 var voice_muted := false
 var _speech := ""
@@ -159,6 +164,18 @@ func set_game(has_ball: bool, strike: String, score: String, flash: String) -> v
 	_flash = flash
 
 
+func set_duel(on: bool, meter := -1.0, sweet := 0.5) -> void:
+	_duel = on
+	_meter = meter
+	_sweet = sweet
+
+
+## Lets go of everything, as when another screen takes the touches over.
+func let_go() -> void:
+	for index in [_stick_finger, _sprint_finger, _action_finger] + _free.keys():
+		_release(index)
+
+
 ## The voice switch sits under the clock.
 func _voice_rect() -> Rect2:
 	var box := Vector2(172.0, 46.0) * _ui()
@@ -191,11 +208,16 @@ func _match_rect() -> Rect2:
 
 
 func _sprint_center() -> Vector2:
-	return size - Vector2(130.0, 138.0) * _ui()
+	return size - (Vector2(398.0, 112.0) if _duel else Vector2(130.0, 138.0)) * _ui()
 
 
 func _car_center() -> Vector2:
-	return size - Vector2(332.0, 112.0) * _ui()
+	return size - (Vector2(168.0, 172.0) if _duel else Vector2(332.0, 112.0)) * _ui()
+
+
+## In a match the thumb rests on the shot, and running moves aside.
+func _action_radius() -> float:
+	return 118.0 if _duel else BUTTON_RADIUS
 
 
 func _input(event: InputEvent) -> void:
@@ -205,7 +227,7 @@ func _input(event: InputEvent) -> void:
 			_help_time = minf(_help_time, 4.0)
 			if _map_open:
 				_map_open = false
-			elif not places.is_empty() and pos.distance_to(_radar_center()) <= RADAR_RADIUS * _ui():
+			elif not places.is_empty() and not _duel and pos.distance_to(_radar_center()) <= RADAR_RADIUS * _ui():
 				_map_open = true
 			elif _voice_rect().has_point(pos):
 				voice_pressed.emit()
@@ -215,7 +237,7 @@ func _input(event: InputEvent) -> void:
 				extra_pressed.emit(_extra[0])
 			elif _extra.size() > 1 and pos.distance_to(_extra_center(1)) <= BUTTON_RADIUS * _ui():
 				extra_pressed.emit(_extra[1])
-			elif (_driving or _near_car or _can_talk or _has_ball) and pos.distance_to(_car_center()) <= BUTTON_RADIUS * _ui() * 1.15:
+			elif (_driving or _near_car or _can_talk or _has_ball) and pos.distance_to(_car_center()) <= _action_radius() * _ui() * 1.12:
 				_action_finger = event.index
 				action_pressed.emit()
 			elif pos.distance_to(_sprint_center()) <= BUTTON_RADIUS * _ui() * 1.15:
@@ -322,7 +344,9 @@ func _draw() -> void:
 
 	_button(_sprint_center(), ("בלם" if _two_wheels else "בלם יד") if _driving else "ריצה", _sprint_finger != -1)
 	if _has_ball:
-		_button(_car_center(), _strike, false)
+		_button(_car_center(), _strike, _action_finger != -1, _action_radius())
+		if _meter >= 0.0:
+			_shot_meter()
 	elif _can_talk:
 		_button(_car_center(), "עוד" if _talking else "לדבר", false)
 	elif _driving or _near_car:
@@ -333,7 +357,8 @@ func _draw() -> void:
 		Vector2(size.x * 0.5, 28.0), 18)
 	if (on_map or in_hood()) and not _map_open:
 		_centered(OSM_CREDIT, Vector2(size.x * 0.5, size.y - 14.0), 18)
-	_radar(_radar_center(), RADAR_RADIUS * _ui())
+	if not _duel:
+		_radar(_radar_center(), RADAR_RADIUS * _ui())
 	_right("%02d:%02d" % [int(_clock / 60.0), int(_clock) % 60], Vector2(size.x - 24.0, 58.0), 46,
 		Color(0.98, 0.86, 0.45))
 	var voice := _voice_rect()
@@ -365,16 +390,41 @@ func _draw() -> void:
 	elif _help_time > 0.0:
 		_centered("אגודל שמאל: תנועה  ·  גרירה בצד ימין: מצלמה  ·  שתי אצבעות: זום  ·  נגיעה ברדאר: מפה", Vector2(size.x * 0.5, 66.0), 22)
 	if not _score.is_empty():
-		_centered(_score, Vector2(size.x * 0.5, 66.0 if _help_time <= 0.0 else 100.0), 30)
+		_centered(_score, Vector2(size.x * 0.5, 74.0 if _duel else (66.0 if _help_time <= 0.0 else 100.0)), 40 if _duel else 30)
 	if not _flash.is_empty():
-		_centered(_flash, Vector2(size.x * 0.5, size.y * 0.3), 96)
+		if _duel:  # low, between the thumbs, so that it never hides the basket
+			var left := _stick_rest().x + STICK_RADIUS * _ui()
+			var right := _sprint_center().x - BUTTON_RADIUS * _ui()
+			_centered(_flash, Vector2((left + right) * 0.5, size.y - 40.0), 52, Color(1.0, 0.88, 0.45))
+		else:
+			_centered(_flash, Vector2(size.x * 0.5, size.y * 0.3), 96)
 	if not _speech.is_empty():
 		_bubble()
-	_radar_map.visible = not _map_open
-	_radar_top.visible = not _map_open
+	_radar_map.visible = not _map_open and not _duel
+	_radar_top.visible = not _map_open and not _duel
 	_radar_top.queue_redraw()
 	if _map_open:
 		_full_map()
+
+
+## Fills while the shot is held: let go in the green.
+func _shot_meter() -> void:
+	var box := Vector2(46.0, 300.0) * _ui()
+	var at := _car_center() + Vector2(-_action_radius() * _ui() - box.x - 34.0, _action_radius() * _ui() - box.y)
+	# Clear of the running button.
+	at.y = minf(at.y, _sprint_center().y - BUTTON_RADIUS * _ui() - box.y - 12.0)
+	var back := StyleBoxFlat.new()
+	back.bg_color = Color(0.05, 0.05, 0.06, 0.8)
+	back.border_color = Color(1, 1, 1, 0.8)
+	back.set_border_width_all(3)
+	back.set_corner_radius_all(12)
+	draw_style_box(back, Rect2(at, box))
+	var inner := Rect2(at + Vector2(6, 6), box - Vector2(12, 12))
+	var good := 0.14
+	draw_rect(Rect2(inner.position + Vector2(0, inner.size.y * (1.0 - _sweet - good)),
+		Vector2(inner.size.x, inner.size.y * good * 2.0)), Color(0.20, 0.75, 0.30))
+	var level := inner.position.y + inner.size.y * (1.0 - _meter)
+	draw_rect(Rect2(Vector2(at.x - 10.0, level - 6.0), Vector2(box.x + 20.0, 12.0)), Color(1.0, 0.92, 0.35))
 
 
 ## What the person being talked to says, above their head where it fits.
@@ -610,8 +660,8 @@ func _right(text: String, at: Vector2, font_size: int, color := Color.WHITE) -> 
 	draw_string(_font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 
 
-func _button(center: Vector2, label: String, down: bool) -> void:
-	var radius := BUTTON_RADIUS * _ui()
+func _button(center: Vector2, label: String, down: bool, across := BUTTON_RADIUS) -> void:
+	var radius := across * _ui()
 	draw_circle(center, radius, Color(0.95, 0.6, 0.2, 0.75 if down else 0.48))
 	draw_arc(center, radius, 0.0, TAU, 48, Color(1, 1, 1, 0.8), 4.0, true)
 	_centered(label, center + Vector2(0, 13 * _ui()), int(38 * _ui()))

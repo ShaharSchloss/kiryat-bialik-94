@@ -264,7 +264,7 @@ func build() -> void:
 	orange.albedo_color = Color(0.85, 0.38, 0.06)
 	_ball.material_override = orange
 	add_child(_ball)
-	# At the commercial centre: the kiosk, the pizza place and the cassette shop
+	# At the commercial centre: the kiosk, the pizza place and the disc shop
 	# each have someone serving, and someone looks at the shoes. Added last, so
 	# that the others keep the looks they had.
 	for trade in [["kiosk", Neighbourhood.KIOSK, Color(0.45, 0.44, 0.43), 10, Color(0.82, 0.78, 0.66)],
@@ -279,6 +279,20 @@ func build() -> void:
 	var shopper := _stand(Vector3(Neighbourhood.AT_WINDOW.x, 0, Neighbourhood.AT_WINDOW.y),
 		Vector3(Neighbourhood.AT_WINDOW.x, 0, 90), girl)
 	shopper.kind = "window"
+	var barber := _stand(Vector3(Neighbourhood.BARBER.x, 0, Neighbourhood.BARBER.y), Neighbourhood.CHAIR + Vector3(0, 0, -1.2),
+		_teacher_look(false, Color(0.12, 0.09, 0.07), 1, Color(0.86, 0.88, 0.90), 1, false))
+	barber.kind = "barber"
+	# The two dummies in the clothes window.
+	var grey := Color(0.72, 0.70, 0.66)
+	for dummy in [[-1.3, {"top": 5, "shirt": Color(0.45, 0.62, 0.85), "pants": Color(0.21, 0.31, 0.50)}],
+			[0.4, {"top": 4, "shirt": Color(0.75, 0.16, 0.14), "bottom": 4, "pants": Color(0.10, 0.10, 0.11)}]]:
+		var look: Dictionary = dummy[1]
+		look.merge({"skin": grey, "hair": grey, "hair_style": 7, "glasses": false})
+		var figure := Character.make(look, true)
+		(figure.root as Node3D).position = Vector3(Neighbourhood.SHOPS.clothes + dummy[0], 0.12, Neighbourhood.CENTRE.position.y + 1.45)
+		Character.set_range(figure, 40.0, 7.0)
+		Character.swing(figure, 0.0, 0.0)
+		add_child(figure.root)
 
 
 ## Sit someone on a seat: `spot` is on the floor under it, `top` is the seat's

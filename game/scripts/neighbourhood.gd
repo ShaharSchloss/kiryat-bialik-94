@@ -113,7 +113,23 @@ const WAY_IN := Rect2(36.5, 39.6, 2.6, 13.2)
 const KIOSK := Vector2(29.0, 59.85)
 const PIZZA := Vector2(33.8, 59.85)
 const VIDEO := Vector2(24.2, 59.85)
-const AT_WINDOW := Vector2(38.6, 58.3)
+const AT_WINDOW := Vector2(39.7, 58.3)
+const BARBER := Vector2(20.35, 61.0)
+## The shops where something can be chosen, by the middle of their front, and
+## the hairdresser's chair.
+const SHOPS := {"hair": 19.4, "discs": 24.2, "clothes": 38.6}
+const CHAIR := Vector3(19.4, 0.0, 61.1)
+
+
+## The shop someone at (x, z) is standing at, or "".
+static func shop_at(at: Vector3) -> String:
+	if at.y > 1.5 or at.z < CENTRE.position.y - 2.3 or at.z > CENTRE.end.y:
+		return ""
+	for name in SHOPS:
+		if absf(at.x - SHOPS[name]) < 2.2:
+			return name
+	return ""
+
 
 const TINTS := [Color(1.0, 0.98, 0.93), Color(1.0, 0.89, 0.72), Color(0.99, 0.84, 0.77),
 	Color(0.88, 0.93, 0.96), Color(0.92, 0.95, 0.84), Color(1.0, 0.93, 0.83)]
@@ -708,14 +724,14 @@ func _centre() -> void:
 		w._span(x - 0.1, x + 0.1, 0, 3.0, front, back - 0.15, "cream", 1)
 	w._span(x0 - 0.2, x1 + 0.2, 3.0, 3.2, front - 0.8, back + 0.2, "concrete")
 	w._span(x0 - 0.2, x1 + 0.2, 3.2, 3.55, front - 0.8, front - 0.65, "cream_dark")
-	var names := ["מספרה", "קלטות ווידאו", "קיוסק הקזינו", "פיצה", "נעליים"]
+	var names := ["מספרה", "דיסקים", "קיוסק הקזינו", "פיצה", "נעליים וביגוד"]
 	var boards := ["sign_dark", "sign_dark", "sign_blue", "sign_dark", "sign_dark"]
 	for i in 5:
 		var mid := x0 + (i + 0.5) * wide
 		w._b(Vector3(wide - 0.5, 0.5, 0.08), Vector3(mid, 2.68, front - 0.05), boards[i])
 		w._label(names[i], Vector3(mid, 2.68, front - 0.11), PI, 0.34)
 		w._shadow(mid, front + 0.5, wide, 2.4)
-	_counter(x0 + 1.5 * wide, front, wide, ["sign_dark", "car_red", "frame"])
+	_discs(x0 + 1.5 * wide, front, wide)
 	_counter(x0 + 2.5 * wide, front, wide, ["flower", "teal", "awning", "cream_dark"])
 	_counter(x0 + 3.5 * wide, front, wide, [])
 	_barber(x0 + 0.5 * wide, front, wide)
@@ -753,7 +769,43 @@ func _counter(x: float, front: float, wide: float, goods: Array) -> void:
 		w._cyl(0.09, 0.18, Vector3(x + 0.7 + i * 0.22, 1.17, front + 0.12), "flower" if i % 2 == 0 else "awning")
 
 
-## A shoe shop's window with pairs on two steps.
+## The disc shop: a counter, racks of thin cases on edge, posters, and a big disc
+## over the counter. All covers are plain colours.
+func _discs(x: float, front: float, wide: float) -> void:
+	var half := wide * 0.5 - 0.1
+	w._span(x - half, x + half, 0, 1.02, front, front + 0.25, "club_grey", 1)
+	w._span(x - half, x + half, 1.02, 1.08, front - 0.08, front + 0.33, "frame")
+	var wall := front + 2.0
+	w._span(x - half, x + half, 0, 3.0, wall, wall + 0.12, "int_wall", 1)
+	var covers := ["club_red", "sign_dark", "club_yellow", "club_blue", "frame", "club_green", "club_grey", "flower"]
+	for row in 4:
+		var y := 0.95 + row * 0.36
+		w._span(x - half, x + half, y - 0.03, y, wall - 0.2, wall, "club_wood")
+		for i in 22:
+			# Every few cases one is turned to show its cover.
+			var at := x - half + 0.13 + i * (half * 2 - 0.26) / 21.0
+			w._b(Vector3(0.16, 0.15, 0.02), Vector3(at, y + 0.09, wall - 0.1 - 0.05 * (i % 2)), covers[(i * 5 + row * 3) % covers.size()])
+			w._b(Vector3(0.05, 0.05, 0.005), Vector3(at, y + 0.10, wall - 0.112 - 0.05 * (i % 2)), covers[(i * 3 + row + 4) % covers.size()])
+	# Two trays on the counter to flick through, and the till between them.
+	for side in [-1.35, 1.35]:
+		w._span(x + side - 0.6, x + side + 0.6, 1.08, 1.13, front - 0.02, front + 0.3, "club_wood")
+		for i in 12:
+			w._b(Vector3(0.012 + 0.006 * (i % 3), 0.14, 0.15), Vector3(x + side - 0.52 + i * 0.095, 1.20, front + 0.14),
+				covers[(i * 3 + int(side)) % covers.size()], 0, 0.12 * (i % 3 - 1))
+	# The disc, turned to the street.
+	for i in 5:
+		w._add_mesh_box(Vector3(0.70, 0.225, 0.03), Basis(Vector3.BACK, PI * i / 5.0), Vector3(x + half - 0.45, 2.02, front + 0.12), "frame")
+	for i in 3:
+		w._add_mesh_box(Vector3(0.24, 0.14, 0.04), Basis(Vector3.BACK, PI * i / 3.0), Vector3(x + half - 0.45, 2.02, front + 0.12), "club_blue")
+	w._b(Vector3(0.07, 0.07, 0.05), Vector3(x + half - 0.45, 2.02, front + 0.12), "sign_dark")
+	w._cyl(0.008, 0.6, Vector3(x + half - 0.45, 2.66, front + 0.12), "fence", 0, -1.0, 5)
+	# Posters on the side walls.
+	for side in [-1.0, 1.0]:
+		w._b(Vector3(0.02, 0.85, 0.6), Vector3(x + side * (half - 0.02), 1.75, front + 1.1), "club_yellow" if side < 0 else "club_red")
+		w._b(Vector3(0.03, 0.3, 0.34), Vector3(x + side * (half - 0.025), 1.82, front + 1.1), "sign_dark")
+
+
+## A shoe and clothes shop's window: pairs on two steps, and a rail behind them.
 func _window(x: float, front: float, wide: float) -> void:
 	var half := wide * 0.5 - 0.1
 	w._span(x - half, x + half, 0, 0.55, front, front + 0.9, "cream_dark", 1)
@@ -765,6 +817,20 @@ func _window(x: float, front: float, wide: float) -> void:
 			for side in [-0.11, 0.11]:
 				w._b(Vector3(0.16, 0.16, 0.34), Vector3(x - half + 0.45 + i * (half * 2 - 0.9) / 4.0 + side, y + 0.08,
 					front + 0.25 + row * 0.45), leathers[(i + row * 3) % leathers.size()])
+	# Shirts and trousers on a rail, folded ones on the shelf behind.
+	var wall := front + 2.6
+	w._span(x - half, x + half, 0, 3.0, wall, wall + 0.12, "int_wall", 1)
+	w._span(x - half + 0.1, x + half - 0.1, 2.02, 2.05, wall - 0.62, wall - 0.59, "car_chrome")
+	var cloth := ["club_red", "awning", "frame", "club_green", "sign_dark", "club_yellow", "flag_blue", "terracotta", "club_grey"]
+	for i in 20:
+		var at := x - half + 0.35 + i * (half * 2 - 0.7) / 19.0
+		if absf(at - x + 1.3) < 0.4 or absf(at - x - 0.4) < 0.4:  # where the two dummies stand
+			continue
+		w._b(Vector3(0.05, 0.66 + 0.25 * (i % 3 / 2), 0.46), Vector3(at, 1.62 - 0.12 * (i % 3 / 2), wall - 0.6), cloth[(i * 4) % cloth.size()], 0, 0.1 * (i % 3 - 1))
+	for i in 7:
+		for k in 3:
+			w._b(Vector3(0.42, 0.07, 0.3), Vector3(x - half + 0.5 + i * (half * 2 - 1.0) / 6.0, 2.43 + k * 0.075, wall - 0.2), cloth[(i * 2 + k * 5) % cloth.size()])
+	w._span(x - half, x + half, 2.36, 2.39, wall - 0.4, wall, "club_wood")
 	for edge in [-half, -half / 3.0, half / 3.0, half]:
 		w._span(x + edge - 0.03, x + edge + 0.03, 0.55, 2.4, front - 0.02, front + 0.04, "frame")
 	w._span(x - half, x + half, 2.4, 3.0, front, front + 0.1, "cream", 1)
@@ -773,13 +839,38 @@ func _window(x: float, front: float, wide: float) -> void:
 	w._solid(shape, Transform3D(Basis(), Vector3(x, 1.2, front)), 1)
 
 
-## The barber's: a shut glass front and the striped pole.
+## The hairdresser's: open to the front, a chair before a wall of mirrors, a
+## second one for those waiting, and the striped pole.
 func _barber(x: float, front: float, wide: float) -> void:
 	var half := wide * 0.5 - 0.1
-	w._span(x - half, x + half, 0, 2.4, front + 0.3, front + 0.36, "glass", 1)
-	w._span(x - half, x + half, 2.4, 3.0, front + 0.25, front + 0.4, "cream", 1)
-	for edge in [-half, -0.55, 0.55, half]:
-		w._span(x + edge - 0.04, x + edge + 0.04, 0, 2.4, front + 0.26, front + 0.32, "frame")
+	var wall := CENTRE.end.y - 0.15
+	w._span(x - half, x + half, 0.0, 0.02, front - 0.05, wall, "terrazzo")
+	w._span(x - half, x + half, 0, 3.0, wall - 0.06, wall, "int_wall")
+	for side in [-1.0, 1.0]:
+		w._span(x + side * half - 0.02, x + side * half + 0.02, 0, 3.0, front + 0.05, wall, "int_wall")
+	# Mirrors over a long shelf of bottles.
+	for i in 3:
+		var mid := x + (i - 1) * 1.5
+		w._span(mid - 0.62, mid + 0.62, 1.12, 2.32, wall - 0.10, wall - 0.06, "frame")
+		w._span(mid - 0.57, mid + 0.57, 1.17, 2.27, wall - 0.115, wall - 0.10, "mirror")
+	w._span(x - half, x + half, 0.86, 0.92, wall - 0.42, wall - 0.06, "club_wood", 1)
+	for i in 16:
+		w._cyl(0.03 + 0.012 * (i % 2), 0.16 + 0.05 * (i % 3), Vector3(x - half + 0.35 + i * 0.27, 1.02, wall - 0.24),
+			["club_green", "flower", "club_blue", "club_yellow", "frame"][i % 5], 0, 0.018, 6)
+	# The chair: a foot, a seat, arms and a back, facing the street.
+	w._cyl(0.26, 0.05, CHAIR + Vector3(0, 0.05, 0.05), "car_chrome", 0, -1.0, 14)
+	w._cyl(0.05, 0.4, CHAIR + Vector3(0, 0.25, 0.05), "car_chrome")
+	w._b(Vector3(0.56, 0.12, 0.54), CHAIR + Vector3(0, 0.45, 0.02), "club_red", 1)
+	w._add_mesh_box(Vector3(0.52, 0.62, 0.10), Basis(Vector3.RIGHT, 0.12), CHAIR + Vector3(0, 0.80, 0.31), "club_red")
+	for side in [-0.32, 0.32]:
+		w._b(Vector3(0.07, 0.05, 0.44), CHAIR + Vector3(side, 0.70, 0.04), "sign_dark")
+		w._b(Vector3(0.04, 0.22, 0.04), CHAIR + Vector3(side, 0.58, 0.06), "car_chrome")
+	# Somewhere to wait, and pictures of haircuts nobody asks for.
+	for i in 2:
+		w._chair(x - half + 0.45, front + 1.2 + i * 0.8, -PI * 0.5, "club_blue")
+	for i in 3:
+		w._b(Vector3(0.02, 0.42, 0.32), Vector3(x - half + 0.03, 1.75, front + 1.0 + i * 0.55), ["club_yellow", "club_grey", "club_green"][i])
+	w._b(Vector3(1.6, 0.06, 0.3), Vector3(x, 2.94, front + 2.0), "glow")
 	for i in 8:
 		w._cyl(0.09, 0.12, Vector3(x + half - 0.25, 1.1 + i * 0.12, front + 0.02), ["car_red", "frame", "awning", "frame"][i % 4])
 
@@ -829,5 +920,6 @@ func _map_data() -> void:
 		w.map_blocks.append([e[0] - e[2] * 0.5, e[0] + e[2] * 0.5, e[1] - e[3] * 0.5, e[1] + e[3] * 0.5])
 	for label in [["חרמון", -1.2, 205.0], ["הגליל", 80.6, 235.0], ["ההגנה", -76.5, 185.0], ["כרמל", 38.0, 111.0],
 			["עצמון", -45.0, 249.2], ["גולן", 30.0, 425.4], ["אורט", -10.0, 33.5],
-			["קיוסק הקזינו", KIOSK.x, KIOSK.y]]:
+			["קיוסק הקזינו", KIOSK.x, KIOSK.y], ["מספרה", SHOPS.hair - 3.0, 62.5], ["דיסקים", SHOPS.discs, 65.5],
+			["ביגוד", SHOPS.clothes + 3.0, 62.5]]:
 		w.hood_places.append(label)

@@ -16,6 +16,9 @@ const Basketball := preload("res://scripts/basketball.gd")
 const StreetLife := preload("res://scripts/street_life.gd")
 const Impacts := preload("res://scripts/impacts.gd")
 const Football := preload("res://scripts/football.gd")
+const Hood := preload("res://scripts/neighbourhood.gd")
+const Wardrobe := preload("res://scripts/wardrobe.gd")
+const ShopPanel := preload("res://scripts/shop_panel.gd")
 
 ## Written by tools/osm_to_map.py. Without it the hand-built ORT campus is used.
 const MAP_PATH := "res://map/area.json"
@@ -44,6 +47,12 @@ var _unbuilt: Array = []  # bodies still to be built (see Character.build_some)
 var _inside := ""  # the building everything else is switched off for
 var _inside_for := 0.0
 var game: Node
+## The choosing screen of the hairdresser and the clothes shop, and the look to
+## go back to when nothing is taken.
+var shop: Control
+var _look_before := {}
+## What each shop's button says.
+const SHOP_BUTTON := {"hair": "תספורת", "discs": "דיסקים", "clothes": "בגדים"}
 ## The person the button would talk to, -1 when it would not.
 var _listener := -1
 
@@ -79,6 +88,7 @@ func _ready() -> void:
 		football.name = "Football"
 		add_child(football)
 
+	Wardrobe.load_saved()
 	player = Player.new()
 	player.name = "Player"
 	add_child(player)
@@ -146,6 +156,12 @@ func _ready() -> void:
 	if talk:
 		controls.voice_muted = talk.muted
 	controls.voice_pressed.connect(toggle_voice)
+	shop = ShopPanel.new()
+	shop.name = "Shop"
+	layer.add_child(shop)
+	shop.changed.connect(_try_on)
+	shop.finished.connect(leave_shop)
+	shop.turned.connect(func(by: float) -> void: player.rotation.y += by * 0.01)
 
 	get_viewport().size_changed.connect(_apply_render_scale)
 	_apply_render_scale()
@@ -298,7 +314,93 @@ func toggle_voice() -> void:
 		controls.voice_muted = talk.muted
 
 
+## The shop whose button is offered here, or "".
+func _shop_here() -> String:
+	if on_map or driving or player.is_down() or not _jack.is_empty():
+		return ""
+	return Hood.shop_at(player.global_position)
+
+
+## Tells the music player in the page (web/discs.js) which corner is free.
+func _dock_music(where: String) -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.kbDiscs && window.kbDiscs.dock('%s')" % where)
+
+
+func enter_shop(name: String) -> void:
+	if talk:
+		talk.stop()
+	if name == "discs":  # a page over the game, see web/discs.js
+		controls.let_go()
+		if OS.has_feature("web"):
+			JavaScriptBridge.eval("window.kbDiscs && window.kbDiscs.open()")
+		return
+	controls.let_go()
+	_dock_music("shop")
+	controls.visible = false
+	_look_before = Wardrobe.worn.duplicate()
+	player.velocity = Vector3.ZERO
+	player.global_position = Hood.CHAIR if name == "hair" else Vector3(Hood.SHOPS.clothes - 0.4, 0.05, Hood.CENTRE.position.y - 1.5)
+	player.rotation.y = 0.0  # facing the street
+	player.reset_physics_interpolation()
+	player.sit(name == "hair")
+	player.show_body(true)
+	shop.open(name)
+
+
+func _try_on(choice: Dictionary) -> void:
+	Wardrobe.wear(choice)
+	player.dress()
+	player.sit(shop.kind == "hair")
+	player.reset_physics_interpolation()
+
+
+## Out again, in the new look when `keep`, otherwise as before.
+func leave_shop(keep: bool) -> void:
+	if keep:
+		Wardrobe.save()
+	else:
+		_try_on(_look_before)
+	var middle: float = Hood.SHOPS[shop.kind]
+	shop.shut()
+	_dock_music("")
+	controls.visible = true
+	player.sit(false)
+	player.global_position = Vector3(middle, 0.05, Hood.CENTRE.position.y - 1.5)
+	player.rotation.y = 0.0
+	player.reset_physics_interpolation()
+	camera_rig.yaw = PI
+	camera_rig.snap_to(player, PI)
+
+
+## The camera in front of the player, who stands in the part of the screen the
+## panel leaves free.
+func _in_shop(delta: float) -> void:
+	var hair: bool = shop.kind == "hair"
+	var at := player.global_position + Vector3(0, 1.22 if hair else 0.92, 0)
+	var away := 0.98 if hair else 3.0
+	var size := get_viewport().get_visible_rect().size
+	var angle := 45.0
+	# How far to look past the player, in metres at the player's distance.
+	var high := 2.0 * away * tan(deg_to_rad(angle * 0.5))
+	var free: Rect2 = shop.frame()
+	var shift := Vector2.ZERO
+	if shop.upright():
+		high *= size.y / size.x  # the angle is then the width's
+		shift.y = -(0.5 - free.position.y * 0.5 / size.y) * high
+	else:
+		shift.x = -(0.5 - free.position.x * 0.5 / size.x) * high * size.x / size.y
+	# Looking towards +Z, the screen's right is -X.
+	var eye := at + Vector3(shift.x, shift.y, -away)
+	camera_rig.watch(eye, eye + Vector3(0, 0, 1), delta, angle, 9.0)
+
+
 func press_extra(name: String) -> void:
+	for here in SHOP_BUTTON:
+		if SHOP_BUTTON[here] == name:
+			if _shop_here() == here:
+				enter_shop(here)
+			return
 	if football and football.active:
 		football.press(name, controls.move_vector())
 
@@ -402,6 +504,8 @@ func toggle_match() -> void:
 		stop_football()
 	elif match_ball.active:
 		match_ball.stop()
+		controls.set_duel(false)
+		_dock_music("")
 		camera_rig.yaw = player.rotation.y
 	elif not driving and game.sport == BallGame.FOOTBALL:
 		start_football()
@@ -410,6 +514,8 @@ func toggle_match() -> void:
 			talk.stop()
 		game.stop()
 		match_ball.start(player)
+		_dock_music("match")
+		controls.clear_hints()
 		camera_rig.yaw = match_ball.camera_yaw()
 
 
@@ -418,18 +524,16 @@ func _play_match(move: Vector2, delta: float) -> void:
 	var input := move if match_ball.frozen <= 0.0 and match_ball.button_label() != "שוב" else Vector2.ZERO
 	if match_ball.button_label() == "שוב" or player.is_jumping():
 		input = Vector2.ZERO
-	player.walk(input, match_ball.camera_yaw(), controls.sprint_held(), delta)
+	player.walk(input, match_ball.camera_yaw(), controls.sprint_held(), delta, Basketball.YOUR_PACE)
 	match_ball.update(delta)
-	var rim: Vector3 = match_ball.rim()
-	var into: float = match_ball.inward()
-	var at := player.global_position
-	camera_rig.watch(Vector3(lerpf(rim.x, at.x, 0.45), 6.2, rim.z + into * 13.6),
-		Vector3(lerpf(rim.x, at.x, 0.6), 0.6, rim.z + into * 4.2), delta)
+	var view: Array = match_ball.camera()
+	camera_rig.watch(view[0], view[1], delta, 62.0, 2.5)
 	player.show_body(true)
 	controls.set_view(player.global_position, player.rotation.y, match_ball.camera_yaw())
 	controls.set_state(false, false)
 	controls.set_talk(false, false, "", Vector2(-1, -1))
 	controls.set_game(true, match_ball.button_label(), match_ball.score_text(), match_ball.flash)
+	controls.set_duel(true, match_ball.meter(), Basketball.sweet())
 	controls.set_others(students.positions(), Vector2(car.global_position.x, car.global_position.z),
 		player.global_position.y)
 	_listener = -1
@@ -556,6 +660,10 @@ func _is_free(spot: Vector3) -> bool:
 
 func _physics_process(delta: float) -> void:
 	var move: Vector2 = controls.move_vector()
+	if shop and not shop.kind.is_empty():
+		car.drive(0.0, 0.0, false, delta)
+		_in_shop(delta)
+		return
 	if football and football.active:
 		car.drive(0.0, 0.0, false, delta)
 		_play_football(delta)
@@ -612,6 +720,8 @@ func _physics_process(delta: float) -> void:
 			if not eye.is_position_behind(head):
 				anchor = eye.unproject_position(head)
 		controls.set_talk(_listener >= 0, _listener >= 0 and _listener == talk.speaker, talk.text, anchor)
+	var here := _shop_here()
+	controls.set_extra([] if here.is_empty() else [SHOP_BUTTON[here]])
 	if students:
 		controls.set_others(students.positions(), Vector2(car.global_position.x, car.global_position.z),
 			player.global_position.y)

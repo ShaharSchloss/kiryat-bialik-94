@@ -2,6 +2,7 @@ extends CharacterBody3D
 ## On-foot character (shared low-poly model, see character.gd).
 
 const Character := preload("res://scripts/character.gd")
+const Wardrobe := preload("res://scripts/wardrobe.gd")
 
 const WALK_SPEED := 3.6
 const RUN_SPEED := 7.0
@@ -55,10 +56,26 @@ func _ready() -> void:
 	shape.position.y = 0.875
 	add_child(shape)
 
-	# 1990s pupil: white T-shirt, jeans, white trainers, red backpack.
-	_parts = Character.make({"bag": Color(0.48, 0.06, 0.07)})
+	dress()
+
+
+## In the clothes and the hair chosen in the shops (wardrobe.gd); at first white
+## T-shirt, jeans, white trainers and a red backpack.
+func dress() -> void:
+	if _body:
+		_body.queue_free()
+	_parts = Character.make(Wardrobe.look())
 	_body = _parts.root
 	add_child(_body)
+
+
+## Seated in a shop chair, or up again.
+func sit(on: bool) -> void:
+	_body.position.y = -0.40 if on else 0.0
+	if on:
+		Character.seated(_parts, 0, 1.50, 1.40, 0.0, 0.0)
+	else:
+		Character.swing(_parts, 0.0, 0.0)
 
 
 func show_body(on: bool) -> void:
@@ -86,12 +103,12 @@ func reach_up() -> void:
 
 
 ## `input` is the joystick vector (y negative = forward), relative to the camera.
-func walk(input: Vector2, camera_yaw: float, running: bool, delta: float) -> void:
+func walk(input: Vector2, camera_yaw: float, running: bool, delta: float, pace := 1.0) -> void:
 	if _thrown >= 0.0:
 		_tumble(delta)
 		return
 	var dir := Vector3(input.x, 0, input.y).rotated(Vector3.UP, camera_yaw)
-	var speed := RUN_SPEED if running else WALK_SPEED
+	var speed := (RUN_SPEED if running else WALK_SPEED) * pace
 	velocity.x = move_toward(velocity.x, dir.x * speed, 30.0 * delta)
 	velocity.z = move_toward(velocity.z, dir.z * speed, 30.0 * delta)
 	velocity.y = 0.0 if is_on_floor() else velocity.y - GRAVITY * delta
