@@ -25,6 +25,16 @@ const UPPER := FLOOR_H  # first floor and terrace level
 ## Football ground, built around (0, 0) with its long side along X and the stands
 ## on +Z, then placed by FIELD: long side along world Z, stands towards the school.
 ## Proportions come from today's aerial photo of the school's track.
+## The two buildings that can be walked through. Seen from inside, only their
+## doorways and the bridge look out, so with none of those on screen nothing
+## outside has to be drawn (see set_inside).
+const INSIDE := {
+	"200": {"box": AABB(Vector3(17.8, -4.0, -30.6), Vector3(18.3, 17.6, 49.8)), "openings": [
+		AABB(Vector3(17.4, 0.0, -15.2), Vector3(0.4, 2.7, 2.6)), AABB(Vector3(17.4, 3.4, -23.0), Vector3(0.4, 2.6, 2.4)),
+		AABB(Vector3(36.0, 3.4, -22.0), Vector3(0.4, 2.6, 3.5))]},
+	"100": {"box": AABB(Vector3(49.4, -4.0, -27.6), Vector3(13.6, 10.8, 46.8)), "openings": [
+		AABB(Vector3(49.0, 0.0, -5.8), Vector3(0.4, 2.5, 2.0)), AABB(Vector3(49.0, 3.4, -22.0), Vector3(0.4, 2.8, 3.5))]},
+}
 const Hood := preload("res://scripts/neighbourhood.gd")
 const Basketball := preload("res://scripts/basketball.gd")
 const PITCH := Vector2.ZERO
@@ -364,11 +374,42 @@ func _commit() -> void:
 			elif not (mat as String).begins_with("hoodfar"):
 				mi.visibility_range_end = 260.0
 				_street_blocks.append(mi)
-		elif "|" in (mat as String) and not (mat as String).begins_with("field|"):
+		elif "|" in (mat as String) and not (mat as String).begins_with("field|") \
+				and not (mat as String).begins_with("shell"):
 			mi.visibility_range_end = 45.0
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
 	_tools.clear()
+
+
+var _inside := ""
+var _left_out: Array[GeometryInstance3D] = []
+
+
+## `building` is the one the camera is shut inside ("" out in the open): all
+## that is not part of it is left out until the view opens again.
+func set_inside(building: String) -> void:
+	if building == _inside:
+		return
+	_inside = building
+	for node in _left_out:
+		node.visible = true
+	_left_out.clear()
+	if building == "":
+		return
+	var box: AABB = (INSIDE[building].box as AABB).grow(0.7)
+	for child in get_children():
+		var node := child as GeometryInstance3D
+		if node == null or not node.visible:
+			continue
+		var named := String(node.name)
+		if named.begins_with("Batch_"):
+			if named.begins_with("Batch_in" + building) or named.begins_with("Batch_shell" + building):
+				continue
+		elif box.has_point(node.global_transform * node.get_aabb().get_center()):
+			continue
+		node.visible = false
+		_left_out.append(node)
 
 
 ## A shadow pass over the house blocks is only worth its cost from among them.
@@ -440,13 +481,39 @@ func _bake_ground_shade() -> void:
 		m.set_shader_parameter("ao_rect", Vector4(area.position.x, area.position.y, w * cell, h * cell))
 
 
+## Where the ground is left open for the two underground shelters (x, z).
+const HOLES := [Rect2(21.4, -30.6, 10.9, 10.6), Rect2(53.36, -27.6, 9.64, 8.4)]
+
+
+## `whole` (x, z) without the holes, as a list of rectangles.
+static func _around(whole: Rect2) -> Array[Rect2]:
+	var pieces: Array[Rect2] = [whole]
+	for hole in HOLES:
+		var next: Array[Rect2] = []
+		for piece in pieces:
+			var cut: Rect2 = piece.intersection(hole)
+			if not cut.has_area():
+				next.append(piece)
+				continue
+			for part in [Rect2(piece.position.x, piece.position.y, cut.position.x - piece.position.x, piece.size.y),
+					Rect2(cut.end.x, piece.position.y, piece.end.x - cut.end.x, piece.size.y),
+					Rect2(cut.position.x, piece.position.y, cut.size.x, cut.position.y - piece.position.y),
+					Rect2(cut.position.x, cut.end.y, cut.size.x, piece.end.y - cut.end.y)]:
+				if part.size.x > 0.001 and part.size.y > 0.001:
+					next.append(part)
+		pieces = next
+	return pieces
+
+
 func _ground() -> void:
-	_span(-210, 130, -1.0, 0.0, -130, 505, "soil", 1)
+	for piece in _around(Rect2(-210, -130, 340, 635)):
+		_span(piece.position.x, piece.end.x, -1.0, 0.0, piece.position.y, piece.end.y, "soil", 1)
 	# Courtyard, gate path and the passages inside the fences.
 	_span(-28.6, 17.4, 0.0, 0.02, -16.2, FENCE_Z, "herring")
 	_span(-196, -28.6, 0.0, 0.015, 18.9, FENCE_Z, "concrete")
 	_span(17.4, SIDE_FENCE_X, 0.0, 0.016, 19.6, FENCE_Z, "pavers")
-	_span(36.3, SIDE_FENCE_X, 0.0, 0.016, -36, 19.6, "pavers")
+	for piece in _around(Rect2(36.3, -36, SIDE_FENCE_X - 36.3, 55.6)):
+		_span(piece.position.x, piece.end.x, 0.0, 0.016, piece.position.y, piece.end.y, "pavers")
 	_span(SIDE_FENCE_X, 72, 0.0, 0.012, -36, FENCE_Z, "concrete")
 
 
@@ -523,6 +590,7 @@ func _roof_edge(x0: float, x1: float, z0: float, z1: float, y: float) -> void:
 ## terrace. Room numbers and the inner layout are invented.
 func _main_wing() -> void:
 	var h := 4 * FLOOR_H
+	_zone = "shell200|"
 	_roof_edge(17.4, 36.3, -31.0, 19.6, h)
 	_span(26.0, 35.5, h + 0.25, h + 3.2, -29.5, -18.0, "cream_dark")
 	# The solid parts: back of the wing, and the blocks between the open rooms.
@@ -532,9 +600,9 @@ func _main_wing() -> void:
 		_span(x[0], x[1], 0, h, -31.0, -22.0, "cream", 1)
 		_span(x[0], x[1], 0, UPPER, -22.0, -18.5, "cream", 1)
 		_span(x[0], x[1], 2 * FLOOR_H, h, -22.0, -18.5, "cream", 1)
-	_span(24.0, 32.0, 0, h, -4.0, 12.0, "cream", 1)
-	_span(30.0, 32.0, 0, h, 12.0, 19.6, "cream", 1)
-	_span(24.0, 30.0, 0, h, 19.2, 19.6, "cream", 1)
+	_span(24.0, 32.0, 0, h, -4.0, -3.0, "cream", 1)
+	_span(30.0, 32.0, 0, h, -3.0, 4.2, "cream", 1)
+	_span(24.0, 32.0, 0, h, 4.2, 19.6, "cream", 1)
 	_span(17.4, 24.0, 0, h, 19.2, 19.6, "cream", 1)
 	_span(17.4, 24.0, 0, h, -31.0, -30.6, "cream", 1)
 	_span(17.4, 32.0, h - 0.04, h, -31.0, 19.6, "concrete")
@@ -546,6 +614,7 @@ func _main_wing() -> void:
 	_span(17.4, 17.8, UPPER, 2 * FLOOR_H, -20.6, 19.2, "cream", 1)
 	_span(17.4, 17.8, 6.0, 2 * FLOOR_H, -23.0, -20.6, "cream", 1)
 	_span(17.4, 17.8, 2 * FLOOR_H, h, -30.6, 19.2, "cream", 1)
+	_zone = ""
 	_ribbons("z", 17.4, -1.0, -12.2, 18.0, [0])
 	_ribbons("z", 17.4, -1.0, -15.0, 18.0, [1, 2, 3])
 	_ribbons("z", 36.3, 1.0, -29.0, 18.0, [0, 2, 3])
@@ -613,49 +682,122 @@ func _flight(base: float, z_from: float, z_to: float, x0 := 21.4) -> void:
 	_solid(end, Transform3D(Basis(), Vector3(x0 + 1.3, base + UPPER + 0.55, z_from - toward * 0.04)), FENCE_LAYER)
 
 
-func _classroom(base: float, number: int) -> void:
-	_painted(31.96, 31.995, base, -16.0, -4.0)
-	_painted(24.3, 32.0, base, -15.998, -15.97)
-	_painted(24.3, 32.0, base, -4.03, -4.002)
+## A classroom behind a corridor wall: `west` and `back` are its near and far
+## side, z0 its end with the blackboard; it is 12 m long.
+func _classroom(base: float, number: int, west := 24.3, back := 32.0, z0 := -16.0, cols := 3) -> void:
+	var mid := (west + back) * 0.5
+	_painted(back - 0.04, back - 0.005, base, z0, z0 + 12.0)
+	_painted(west, back, base, z0 + 0.002, z0 + 0.03)
+	_painted(west, back, base, z0 + 11.97, z0 + 11.998)
 	# Blackboard on the far-end wall, facing the rows.
-	_span(25.3, 30.7, base + 0.9, base + 2.3, -15.97, -15.93, "board")
-	_span(25.3, 30.7, base + 0.82, base + 0.9, -15.97, -15.85, "wood")
-	_label("כיתה %d" % number, Vector3(28.0, base + 2.6, -15.9), 0.0, 0.32, Color(0.12, 0.12, 0.14))
-	_label("שלום כיתה!", Vector3(28.0, base + 1.75, -15.9), 0.0, 0.22, Color(0.9, 0.92, 0.88))
-	_b(Vector3(1.6, 0.06, 0.7), Vector3(29.6, base + 0.76, -14.4), "wood", 0)
-	_b(Vector3(1.5, 0.7, 0.05), Vector3(29.6, base + 0.38, -14.1), "wood", 1)
-	for col in 3:
+	_span(west + 1.0, back - 1.3, base + 0.9, base + 2.3, z0 + 0.03, z0 + 0.07, "board")
+	_span(west + 1.0, back - 1.3, base + 0.82, base + 0.9, z0 + 0.03, z0 + 0.15, "wood")
+	_label("כיתה %d" % number, Vector3(mid, base + 2.6, z0 + 0.1), 0.0, 0.32, Color(0.12, 0.12, 0.14))
+	_label("שלום כיתה!", Vector3(mid, base + 1.75, z0 + 0.1), 0.0, 0.22, Color(0.9, 0.92, 0.88))
+	_b(Vector3(1.6, 0.06, 0.7), Vector3(back - 2.4, base + 0.76, z0 + 1.6), "wood", 0)
+	_b(Vector3(1.5, 0.7, 0.05), Vector3(back - 2.4, base + 0.38, z0 + 1.9), "wood", 1)
+	for col in cols:
 		for row in 3:
-			var x := 26.1 + col * 2.2
-			var z := -11.8 + row * 2.2
-			_b(Vector3(1.25, 0.05, 0.6), Vector3(x, base + 0.74, z), "wood")
-			for leg in [-0.55, 0.55]:
-				_b(Vector3(0.05, 0.72, 0.5), Vector3(x + leg, base + 0.37, z), "fence")
-			_b(Vector3(0.45, 0.05, 0.42), Vector3(x, base + 0.45, z + 0.55), "int_door")
-			_b(Vector3(0.45, 0.5, 0.05), Vector3(x, base + 0.72, z + 0.76), "int_door")
-			var desk := BoxShape3D.new()
-			desk.size = Vector3(1.25, 0.8, 0.6)
-			_solid(desk, Transform3D(Basis(), Vector3(x, base + 0.4, z)), 1)
+			_desk(west + 1.8 + col * 2.2, base, z0 + 4.2 + row * 2.2)
 
 
-func _toilets(base: float, who: String) -> void:
-	_painted(29.96, 29.995, base, 12.0, 19.2)
-	_painted(24.3, 30.0, base, 12.002, 12.03)
-	_painted(24.3, 30.0, base, 19.17, 19.198)
-	for i in 3:
-		var z := 14.0 + i * 1.7
-		_span(28.0, 30.0, base + 0.15, base + 2.1, z - 0.04, z + 0.04, "frame", 1)
-		_cyl(0.24, 0.42, Vector3(29.4, base + 0.21, z + 0.85), "frame")
-		_b(Vector3(0.2, 0.45, 0.5), Vector3(29.82, base + 0.65, z + 0.85), "frame")
-		_b(Vector3(0.05, 1.9, 0.75), Vector3(28.0, base + 1.1, z + 1.25), "teal")
-	_span(28.0, 30.0, base + 0.15, base + 2.1, 19.06, 19.14, "frame")
+## A pupil's desk and chair.
+func _desk(x: float, base: float, z: float) -> void:
+	_b(Vector3(1.25, 0.05, 0.6), Vector3(x, base + 0.74, z), "wood")
+	for leg in [-0.55, 0.55]:
+		_b(Vector3(0.05, 0.72, 0.5), Vector3(x + leg, base + 0.37, z), "fence")
+	_b(Vector3(0.45, 0.05, 0.42), Vector3(x, base + 0.45, z + 0.55), "int_door")
+	_b(Vector3(0.45, 0.5, 0.05), Vector3(x, base + 0.72, z + 0.76), "int_door")
+	var desk := BoxShape3D.new()
+	desk.size = Vector3(1.25, 0.8, 0.6)
+	_solid(desk, Transform3D(Basis(), Vector3(x, base + 0.4, z)), 1)
+
+
+## Toilets behind a corridor wall, from z0 on for `length`, with the doorway's
+## middle at `door`.
+func _toilets(base: float, who: String, west := 24.3, back := 30.0, z0 := -3.0, length := 7.2,
+		door := 0.7, stalls := 3) -> void:
+	var z1 := z0 + length
+	_painted(back - 0.04, back - 0.005, base, z0, z1)
+	_painted(west, back, base, z0 + 0.002, z0 + 0.03)
+	_painted(west, back, base, z1 - 0.03, z1 - 0.002)
+	for i in stalls:
+		var z := z0 + 2.0 + i * 1.7
+		_span(back - 2.0, back, base + 0.15, base + 2.1, z - 0.04, z + 0.04, "frame", 1)
+		_cyl(0.24, 0.42, Vector3(back - 0.6, base + 0.21, z + 0.85), "frame")
+		_b(Vector3(0.2, 0.45, 0.5), Vector3(back - 0.18, base + 0.65, z + 0.85), "frame")
+		_b(Vector3(0.05, 1.9, 0.75), Vector3(back - 2.0, base + 1.1, z + 1.25), "teal")
+	var last := z0 + 2.0 + stalls * 1.7
+	_span(back - 2.0, back, base + 0.15, base + 2.1, last - 0.04, last + 0.04, "frame")
 	# Washbasins and a mirror.
 	for i in 3:
-		var x := 25.0 + i * 1.0
-		_b(Vector3(0.6, 0.14, 0.45), Vector3(x, base + 0.85, 12.3), "frame")
-		_b(Vector3(0.04, 0.16, 0.04), Vector3(x, base + 1.0, 12.14), "car_chrome")
-	_span(24.6, 27.6, base + 1.25, base + 2.15, 12.03, 12.05, "glass")
-	_label("שירותים %s" % who, Vector3(23.92, base + 2.65, 15.7), -PI * 0.5, 0.24, Color(0.1, 0.2, 0.35))
+		var x := west + 0.7 + i * 1.0
+		_b(Vector3(0.6, 0.14, 0.45), Vector3(x, base + 0.85, z0 + 0.3), "frame")
+		_b(Vector3(0.04, 0.16, 0.04), Vector3(x, base + 1.0, z0 + 0.14), "car_chrome")
+	_span(west + 0.3, west + 3.3, base + 1.25, base + 2.15, z0 + 0.03, z0 + 0.05, "glass")
+	_label("שירותים %s" % who, Vector3(west - 0.38, base + 2.65, door), -PI * 0.5, 0.24, Color(0.1, 0.2, 0.35))
+
+
+## The protected room (ממ"ד) under a building's southern end, down a flight from
+## the ground floor, used as a classroom too. The stairs run beside the corridor
+## wall at `wall`, down from z_top to a landing that ends at z_end; the room is
+## behind that wall as far as `back` and z_far.
+func _shelter(building: String, x0: float, wall: float, back: float, z_top: float, z_end: float,
+		z_far: float) -> void:
+	var deep := -FLOOR_H
+	var z_bottom := z_end + 1.8
+	var door := z_end + 1.6  # the doorway's far side
+	# Walls, floor and ceiling: they keep the sun out, so they cast shadows.
+	_zone = "shell%s|" % building
+	_span(x0 - 0.3, back + 0.3, deep - 0.15, deep, z_end - 0.2, z_far + 0.2, "terrazzo", 1)
+	_span(wall, back + 0.3, -0.2, 0.0, z_end, z_far + 0.2, "int_wall", 1)
+	_span(x0, wall, -0.2, 0.0, z_end, z_bottom, "int_wall", 1)
+	if z_far > z_top:
+		_span(x0, wall, -0.2, 0.0, z_top, z_far, "int_wall", 1)
+	_span(x0 - 0.3, x0, deep, -0.2, z_end, z_top, "cream", 1)
+	_span(x0, back + 0.3, deep, -0.2, z_end - 0.2, z_end, "cream", 1)
+	_span(x0, wall, deep, -0.3, z_top, z_top + 0.2, "cream", 1)
+	_span(back, back + 0.3, deep, -0.2, z_end, z_far, "cream", 1)
+	_span(wall, back, deep, -0.2, z_far, z_far + 0.2, "cream", 1)
+	_span(wall, wall + 0.3, deep, -0.2, door, z_far, "cream", 1)
+	_span(wall, wall + 0.3, deep + 2.3, -0.2, z_end, door, "cream", 1)
+	_zone = "in%s|" % building
+	var high := 3.18
+	_painted(x0 + 0.005, x0 + 0.04, deep, z_end, z_top, high)
+	_painted(x0, wall, deep, z_end + 0.005, z_end + 0.04, high)
+	_painted(wall - 0.04, wall - 0.005, deep, door, z_top, high)
+	_painted(wall + 0.305, wall + 0.34, deep, door, z_far, high)
+	_painted(back - 0.04, back - 0.005, deep, z_end, z_far, high)
+	_painted(wall + 0.3, back, deep, z_end + 0.005, z_end + 0.04, high)
+	_painted(wall + 0.3, back, deep, z_far - 0.04, z_far - 0.005, high)
+	_flight(deep, z_bottom, z_top, x0)
+	# The heavy steel door, standing open.
+	_span(wall + 0.3, wall + 1.35, deep + 0.03, deep + 2.25, z_end + 0.05, z_end + 0.17, "fence")
+	_b(Vector3(0.06, 0.3, 0.06), Vector3(wall + 1.2, deep + 1.1, z_end + 0.2), "car_chrome")
+	# Desks face the blackboard on the far wall.
+	var mid := (wall + 0.3 + back) * 0.5
+	_span(mid - 2.0, mid + 2.0, deep + 0.9, deep + 2.1, z_far - 0.08, z_far - 0.04, "board")
+	_label("ממ״ד · כיתה", Vector3(mid, deep + 2.45, z_far - 0.1), PI, 0.3, Color(0.12, 0.12, 0.14))
+	for col in 2:
+		for row in 3:
+			_desk_facing_back(mid - 1.2 + col * 2.4, deep, z_far - 2.6 - row * 1.9)
+	_b(Vector3(0.35, 0.08, 1.5), Vector3(mid, -0.25, (z_end + z_far) * 0.5), "glow")
+	_b(Vector3(0.35, 0.08, 1.2), Vector3((x0 + wall) * 0.5, -0.25, z_end + 0.9), "glow")
+	_label("ממ״ד", Vector3((x0 + wall) * 0.5, deep + 2.55, z_end + 0.07), 0.0, 0.3, Color(0.6, 0.1, 0.08))
+	_label("למטה: ממ״ד", Vector3(wall - 0.1, 2.35, z_top - 1.6), -PI * 0.5, 0.26, Color(0.6, 0.1, 0.08))
+	_zone = ""
+
+
+## The same desk, for a pupil who faces +Z.
+func _desk_facing_back(x: float, base: float, z: float) -> void:
+	_b(Vector3(1.25, 0.05, 0.6), Vector3(x, base + 0.74, z), "wood")
+	for leg in [-0.55, 0.55]:
+		_b(Vector3(0.05, 0.72, 0.5), Vector3(x + leg, base + 0.37, z), "fence")
+	_b(Vector3(0.45, 0.05, 0.42), Vector3(x, base + 0.45, z - 0.55), "int_door")
+	_b(Vector3(0.45, 0.5, 0.05), Vector3(x, base + 0.72, z - 0.76), "int_door")
+	var desk := BoxShape3D.new()
+	desk.size = Vector3(1.25, 0.8, 0.6)
+	_solid(desk, Transform3D(Basis(), Vector3(x, base + 0.4, z)), 1)
 
 
 func _interior() -> void:
@@ -664,28 +806,43 @@ func _interior() -> void:
 		var base: float = floor_index * FLOOR_H
 		# Floor slabs, with wells where a staircase arrives.
 		if floor_index == 0:
-			_span(17.8, 32.0, 0.0, 0.03, -30.6, 19.2, "terrazzo")
+			# Open where the stairs go down to the shelter.
+			_span(17.8, 21.4, 0.0, 0.03, -30.6, 19.2, "terrazzo")
+			_span(24.0, 32.0, 0.0, 0.03, -30.6, 19.2, "terrazzo")
+			_span(21.4, 24.0, 0.0, 0.03, -30.6, -28.8, "terrazzo")
+			_span(21.4, 24.0, 0.0, 0.03, -22.0, 19.2, "terrazzo")
 		else:
 			var well: Array = [-10.0, -2.0] if floor_index % 2 == 1 else [4.0, 12.0]
 			_span(17.8, 21.4, base - 0.15, base, -30.6, 19.2, "terrazzo", 1)
 			_span(21.4, 24.0, base - 0.15, base, -30.6, well[0], "terrazzo", 1)
 			_span(21.4, 24.0, base - 0.15, base, well[1], 19.2, "terrazzo", 1)
 			_span(24.0, 32.0, base - 0.15, base, -16.0, -4.0, "terrazzo", 1)
-			_span(24.0, 30.0, base - 0.15, base, 12.0, 19.2, "terrazzo", 1)
+			_span(24.0, 30.0, base - 0.15, base, -3.0, 4.2, "terrazzo", 1)
+			# Plaster under each slab, for a ceiling.
+			for slab in [[17.8, 21.4, -30.6, 19.2], [21.4, 24.0, -30.6, well[0]], [21.4, 24.0, well[1], 19.2],
+					[24.0, 32.0, -16.0, -4.0], [24.0, 30.0, -3.0, 4.2]]:
+				_span(slab[0], slab[1], base - 0.17, base - 0.152, slab[2], slab[3], "int_wall")
+		if floor_index == 3:
+			_span(17.8, 32.0, h - 0.06, h - 0.042, -30.6, 19.2, "int_wall")
 		# Corridor wall with the classroom and toilet doorways.
 		var top: float = base + FLOOR_H - 0.15
 		var bridge_floor := floor_index == 1
-		var walls_24: Array = [[-16.0, -14.6], [-13.0, -4.0], [12.0, 15.0], [16.4, 19.2]]
+		var walls_24: Array = [[-16.0, -14.6], [-13.0, -4.0], [-3.0, 0.0], [1.4, 4.2]]
 		for wall in walls_24:
 			_span(24.0, 24.3, base, top, wall[0], wall[1], "cream", 1)
-		for gap in [[-14.6, -13.0], [15.0, 16.4]]:
+		for gap in [[-14.6, -13.0], [0.0, 1.4]]:
 			_span(24.0, 24.3, base + 2.45, top, gap[0], gap[1], "cream", 1)
 			_span(23.94, 24.33, base, base + 2.45, gap[0] - 0.06, gap[0], "int_door")
 			_span(23.94, 24.33, base, base + 2.45, gap[1], gap[1] + 0.06, "int_door")
-		var painted_24: Array = [[-30.6, -22.0], [-18.5, -14.6], [-13.0, 15.0], [16.4, 19.2]] if bridge_floor else \
-			[[-30.6, -14.6], [-13.0, 15.0], [16.4, 19.2]]
+		var painted_24: Array = [[-30.6, -22.0], [-18.5, -14.6], [-13.0, 0.0], [1.4, 19.2]] if bridge_floor else \
+			[[-30.6, -14.6], [-13.0, 0.0], [1.4, 19.2]]
 		for wall in painted_24:
 			_painted(23.96, 23.995, base, wall[0], wall[1])
+		# The rooms' side of the same wall.
+		for wall in walls_24:
+			_painted(24.305, 24.34, base, wall[0], wall[1])
+		for gap in [[-14.6, -13.0], [0.0, 1.4]]:
+			_span(24.305, 24.34, base + 2.45, base + 3.23, gap[0], gap[1], "int_wall")
 		for wall in ([[-30.6, -15.2], [-12.6, 19.2]] if floor_index == 0 else
 				[[-30.6, -23.0], [-20.6, 19.2]] if floor_index == 1 else [[-30.6, 19.2]]):
 			_painted(17.805, 17.84, base, wall[0], wall[1])
@@ -697,7 +854,9 @@ func _interior() -> void:
 		# Closed classroom doors.
 		var number: int = 201 + floor_index * 10
 		var other := 1
-		for z in [-26.0, 2.0, 9.0] if bridge_floor else [-26.0, -18.0, 2.0, 9.0]:
+		# Five or six classrooms a floor, clear of the stairs.
+		for z in [[-18.0, 6.0, 10.0, 14.5, 18.0], [-28.0, -24.5, 14.5, 18.0],
+				[-28.0, -23.5, -18.0, 14.5, 18.0], [-28.0, -23.5, -18.0, 14.5, 18.0]][floor_index]:
 			_span(23.9, 23.96, base, base + 2.3, z - 0.6, z + 0.6, "int_door")
 			_b(Vector3(0.04, 0.05, 0.05), Vector3(23.87, base + 1.1, z + 0.4), "car_chrome")
 			_label("כיתה %d" % (number + other), Vector3(23.89, base + 2.5, z), -PI * 0.5, 0.2, Color(0.12, 0.12, 0.14))
@@ -708,15 +867,18 @@ func _interior() -> void:
 		for z in range(-27, 19, 7):
 			_b(Vector3(0.35, 0.08, 1.5), Vector3(20.3, top - 0.05, z), "glow")
 		_b(Vector3(0.35, 0.08, 1.5), Vector3(28.0, top - 0.05, -10.0), "glow")
-		_b(Vector3(0.05, 1.0, 1.8), Vector3(23.93, base + 1.75, -23.4), "wood")
+		var board_z := -26.3 if bridge_floor else -20.7
+		_b(Vector3(0.05, 1.0, 1.8), Vector3(23.93, base + 1.75, board_z), "wood")
 		for k in 4:
-			_b(Vector3(0.02, 0.3, 0.26), Vector3(23.9, base + 1.55 + (k % 2) * 0.35, -24.0 + k * 0.4), "frame")
+			_b(Vector3(0.02, 0.3, 0.26), Vector3(23.9, base + 1.55 + (k % 2) * 0.35, board_z - 0.6 + k * 0.4), "frame")
 		var name_of: String = ["קומת קרקע", "קומה א׳", "קומה ב׳", "קומה ג׳"][floor_index]
 		_label(name_of, Vector3(20.0, base + 2.75, 19.15), PI, 0.3, Color(0.1, 0.25, 0.3))
 		_label(name_of, Vector3(20.0, base + 2.75, -30.54), 0.0, 0.3, Color(0.1, 0.25, 0.3))
 	_flight(0.0, -2.0, -10.0)
 	_flight(FLOOR_H, 12.0, 4.0)
 	_flight(2 * FLOOR_H, -2.0, -10.0)
+	_shelter("200", 21.4, 24.0, 32.0, -22.0, -30.6, -20.0)
+	_zone = "in200|"
 	_label("יציאה למרפסת", Vector3(17.86, UPPER + 2.75, -21.8), PI * 0.5, 0.22, Color(0.1, 0.25, 0.3))
 
 
@@ -725,8 +887,17 @@ func _interior() -> void:
 func _building_100() -> void:
 	var h := 3 * FLOOR_H
 	var two := 2 * FLOOR_H
+	_zone = "shell100|"
 	# Ground floor: an entrance hall with stairs, behind the door facing building 200.
-	_span(56.0, 63.0, 0, UPPER, -28.0, 19.6, "cream", 1)
+	# The far side, around a classroom and toilets on each walkable floor.
+	for level in [[0.0, UPPER], [UPPER, two]]:
+		_span(56.0, 63.0, level[0], level[1], -28.0, -8.6, "cream", 1)
+		_span(56.0, 63.0, level[0], level[1], -3.0, -2.0, "cream", 1)
+		_span(56.0, 63.0, level[0], level[1], 10.0, 19.6, "cream", 1)
+		_span(61.0, 63.0, level[0], level[1], -8.6, -3.0, "cream", 1)
+		_span(62.7, 63.0, level[0], level[1], -2.0, 10.0, "cream", 1)
+	_span(56.0, 61.0, UPPER - 0.15, UPPER, -8.6, -3.0, "concrete", 1)
+	_span(56.0, 62.7, UPPER - 0.15, UPPER, -2.0, 10.0, "concrete", 1)
 	_span(49.0, 56.0, 0, UPPER, -28.0, -27.6, "cream", 1)
 	_span(49.0, 56.0, 0, UPPER, 19.2, 19.6, "cream", 1)
 	_span(49.0, 49.4, 0, UPPER, -27.6, -5.8, "cream", 1)
@@ -737,13 +908,13 @@ func _building_100() -> void:
 	_span(53.36, 56.0, UPPER - 0.15, UPPER, -27.6, -17.0, "concrete", 1)
 	_span(53.36, 56.0, UPPER - 0.15, UPPER, -9.0, 19.2, "concrete", 1)
 	_span(49.0, 63.0, two, h, -28.0, 19.6, "cream", 1)
-	_span(56.0, 63.0, UPPER, two, -28.0, 19.6, "cream", 1)
 	_span(49.0, 56.0, UPPER, two, -28.0, -27.6, "cream", 1)
 	_span(49.0, 56.0, UPPER, two, 19.2, 19.6, "cream", 1)
 	_span(49.0, 49.4, UPPER, two, -27.6, -22.0, "cream", 1)
 	_span(49.0, 49.4, UPPER, two, -18.5, 19.2, "cream", 1)
 	_span(49.0, 49.4, 6.2, two, -22.0, -18.5, "cream", 1)
 	_roof_edge(49.0, 63.0, -28.0, 19.6, h)
+	_zone = ""
 	_ribbons("z", 49.0, -1.0, -25.0, -6.8, [0])
 	_ribbons("z", 49.0, -1.0, -2.8, 17.0, [0])
 	_ribbons("z", 49.0, -1.0, -25.0, 17.0, [2])
@@ -759,33 +930,37 @@ func _building_100() -> void:
 
 	_zone = "in100|"
 	_b(Vector3(1.9, 2.4, 0.07), Vector3(50.38, 1.2, -5.76), "int_door")
-	_span(49.4, 56.0, 0.015, 0.032, -27.6, 19.2, "terrazzo")
-	_painted(55.96, 55.995, 0.0, -27.6, 19.2)
+	# Open where the stairs go down to the shelter.
+	_span(49.4, 53.36, 0.015, 0.032, -27.6, 19.2, "terrazzo")
+	_span(53.36, 56.0, 0.015, 0.032, -27.6, -25.8, "terrazzo")
+	_span(53.36, 56.0, 0.015, 0.032, -19.2, 19.2, "terrazzo")
+	_span(49.4, 53.36, UPPER - 0.17, UPPER - 0.152, -27.6, 19.2, "int_wall")
+	for slab in [[-27.6, -17.0], [-9.0, 19.2]]:
+		_span(53.36, 56.0, UPPER - 0.17, UPPER - 0.152, slab[0], slab[1], "int_wall")
 	_painted(49.405, 49.44, 0.0, -27.6, -5.9)
 	_painted(49.405, 49.44, 0.0, -3.7, 19.2)
 	_painted(49.44, 55.96, 0.0, -27.6, -27.57)
 	_painted(49.44, 55.96, 0.0, 19.17, 19.2)
-	var ground_room := 101
-	for z in [-24.0, -1.0, 6.0, 13.0]:
+	var ground_room := 102
+	for z in [-18.0, 12.5, 16.5]:
 		_span(55.9, 55.96, 0.0, 2.3, z - 0.6, z + 0.6, "int_door")
 		_label("כיתה %d" % ground_room, Vector3(55.89, 2.5, z), -PI * 0.5, 0.2, Color(0.12, 0.12, 0.14))
 		ground_room += 1
 	for z in [-20.0, -12.0, -4.0, 4.0, 12.0]:
 		_b(Vector3(0.35, 0.08, 1.5), Vector3(51.6, UPPER - 0.2, z), "glow")
 	_flight(0.0, -9.0, -17.0, 53.36)
-	_label("לגשר ולבניין 200: במדרגות", Vector3(55.9, 2.75, -7.6), -PI * 0.5, 0.24, Color(0.1, 0.25, 0.3))
+	_label("לגשר ולבניין 200: במדרגות", Vector3(49.46, 2.75, -11.0), PI * 0.5, 0.24, Color(0.1, 0.25, 0.3))
 	_label("בניין 100  ·  קומת קרקע", Vector3(52.6, 2.75, 19.14), PI, 0.3, Color(0.1, 0.25, 0.3))
 	_span(49.4, 53.36, UPPER - 0.01, UPPER + 0.015, -27.6, 19.2, "terrazzo")
 	_span(53.36, 56.0, UPPER - 0.01, UPPER + 0.015, -27.6, -17.0, "terrazzo")
 	_span(53.36, 56.0, UPPER - 0.01, UPPER + 0.015, -9.0, 19.2, "terrazzo")
 	_span(49.4, 56.0, two - 0.04, two - 0.005, -27.6, 19.2, "int_wall")
-	_painted(55.96, 55.995, UPPER, -27.6, 19.2)
 	_painted(49.405, 49.44, UPPER, -27.6, -22.0)
 	_painted(49.405, 49.44, UPPER, -18.5, 19.2)
 	_painted(49.44, 55.96, UPPER, -27.6, -27.57)
 	_painted(49.44, 55.96, UPPER, 19.17, 19.2)
-	var room := 111
-	for z in [-24.0, -14.0, -6.0, 2.0, 10.0, 16.0]:
+	var room := 112
+	for z in [-24.5, -20.0, 12.5, 16.5]:
 		_span(55.9, 55.96, UPPER, UPPER + 2.3, z - 0.6, z + 0.6, "int_door")
 		_label("כיתה %d" % room, Vector3(55.89, UPPER + 2.5, z), -PI * 0.5, 0.2, Color(0.12, 0.12, 0.14))
 		room += 1
@@ -795,6 +970,33 @@ func _building_100() -> void:
 	for z in range(-24, 19, 7):
 		_b(Vector3(0.35, 0.08, 1.5), Vector3(52.6, two - 0.2, z), "glow")
 	_label("בניין 100  ·  קומה א׳", Vector3(52.6, UPPER + 2.75, 19.14), PI, 0.3, Color(0.1, 0.25, 0.3))
+	# A walkable classroom and the toilets by the stairs, on both floors.
+	for level in 2:
+		var base := level * UPPER
+		_span(56.0, 62.7, base + 0.015, base + 0.032, -2.0, 10.0, "terrazzo")
+		_span(56.0, 61.0, base + 0.015, base + 0.032, -8.6, -3.0, "terrazzo")
+		var top := base + UPPER - (0.17 if level == 0 else 0.0)
+		# The corridor wall with its two doorways.
+		for wall in [[-8.6, -6.6], [-5.2, -3.0], [-2.0, -0.6], [0.8, 10.0]]:
+			_span(56.0, 56.3, base, top, wall[0], wall[1], "cream", 1)
+		for gap in [[-6.6, -5.2], [-0.6, 0.8]]:
+			_span(56.0, 56.3, base + 2.45, top, gap[0], gap[1], "cream", 1)
+			_span(55.94, 56.33, base, base + 2.45, gap[0] - 0.06, gap[0], "int_door")
+			_span(55.94, 56.33, base, base + 2.45, gap[1], gap[1] + 0.06, "int_door")
+		for wall in [[-27.6, -6.6], [-5.2, -0.6], [0.8, 19.2]]:
+			_painted(55.96, 55.995, base, wall[0], wall[1])
+		for wall in [[-8.6, -6.6], [-5.2, -3.0], [-2.0, -0.6], [0.8, 10.0]]:
+			_painted(56.305, 56.34, base, wall[0], wall[1], top - base - 0.005)
+		for gap in [[-6.6, -5.2], [-0.6, 0.8]]:
+			_span(56.305, 56.34, base + 2.45, top, gap[0], gap[1], "int_wall")
+		var ceiling := base + UPPER - (0.17 if level == 0 else 0.03)
+		_span(56.3, 61.0, ceiling, ceiling + 0.015, -8.6, -3.0, "int_wall")
+		_span(56.3, 62.7, ceiling, ceiling + 0.015, -2.0, 10.0, "int_wall")
+		_classroom(base, 101 + level * 10, 56.3, 62.7, -2.0, 2)
+		_label("כיתה %d" % (101 + level * 10), Vector3(55.9, base + 2.65, 0.1), -PI * 0.5, 0.22, Color(0.12, 0.12, 0.14))
+		_toilets(base, "בנות" if level == 0 else "בנים", 56.3, 61.0, -8.6, 5.6, -5.9, 2)
+		_b(Vector3(0.35, 0.08, 1.5), Vector3(59.5, base + UPPER - 0.2, 4.0), "glow")
+	_shelter("100", 53.36, 56.0, 62.7, -19.2, -27.6, -19.2)
 	_zone = ""
 
 

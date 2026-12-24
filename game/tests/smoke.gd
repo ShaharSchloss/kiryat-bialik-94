@@ -170,11 +170,23 @@ func _run() -> void:
 	main.camera_rig.yaw = 0.25
 	await _frames(40)
 	await _shot("15_classroom")
-	await _walk_route([Vector3(25.5, 0, -13.8), Vector3(19.5, 0, -13.8), Vector3(19.5, 0, 15.7), Vector3(25.8, 0, 15.7)])
+	await _walk_route([Vector3(25.5, 0, -13.8), Vector3(19.5, 0, -13.8), Vector3(19.5, 0, 0.7), Vector3(25.8, 0, 0.7)])
 	_check("enters the toilets (x %.1f)" % player.global_position.x, player.global_position.x > 24.5)
 	main.camera_rig.yaw = -1.9
 	await _frames(40)
 	await _shot("16_toilets")
+
+	# Down into the protected room under the southern end, and back up.
+	player.global_position = Vector3(19.5, 0.1, -20.5)
+	await _walk_route([Vector3(22.7, 0, -21.0), Vector3(22.7, 0, -29.5), Vector3(25.5, 0, -29.8), Vector3(27.0, 0, -27.0)])
+	_check("goes down to the protected room (x %.1f y %.2f)" % [player.global_position.x, player.global_position.y],
+		player.global_position.x > 24.5 and player.global_position.y < -3.2)
+	main.camera_rig.yaw = PI * 0.9
+	await _frames(40)
+	_check("nothing outside is drawn down there", main._inside == "200" and not main.vehicles.visible)
+	await _shot("16b_shelter")
+	await _walk_route([Vector3(25.5, 0, -29.8), Vector3(22.7, 0, -29.6), Vector3(22.7, 0, -21.0), Vector3(19.5, 0, -20.0)])
+	_check("comes back up (y %.2f)" % player.global_position.y, absf(player.global_position.y) < 0.2)
 
 	# First floor to the terrace.
 	player.global_position = Vector3(19.5, 3.5, -12.0)
@@ -258,6 +270,16 @@ func _run() -> void:
 	main.camera_rig.yaw = -0.35
 	await _frames(30)
 	await _shot("32_lobby100")
+	await _walk_route([Vector3(52.0, 0, -5.9), Vector3(58.0, 0, -5.9)])
+	_check("enters the toilets in building 100 (x %.1f)" % player.global_position.x, player.global_position.x > 57.0)
+	await _walk_route([Vector3(52.0, 0, -5.9), Vector3(51.5, 0, -18.4), Vector3(54.7, 0, -18.4), Vector3(54.7, 0, -26.8),
+		Vector3(57.5, 0, -26.8), Vector3(59.0, 0, -24.0)])
+	_check("goes down to the protected room of building 100 (y %.2f)" % player.global_position.y,
+		player.global_position.x > 56.5 and player.global_position.y < -3.2)
+	await _shot("32b_shelter100")
+	await _walk_route([Vector3(57.5, 0, -26.8), Vector3(54.7, 0, -26.8), Vector3(54.7, 0, -18.4), Vector3(52.0, 0, -18.4),
+		Vector3(52.0, 0, -7.4)])
+	_check("comes back up in building 100 (y %.2f)" % player.global_position.y, absf(player.global_position.y) < 0.2)
 	await _walk_route([Vector3(54.6, 0, -7.4), Vector3(54.6, 0, -18.2)])
 	_check("climbs the stairs in building 100 (y %.2f)" % player.global_position.y,
 		absf(player.global_position.y - 3.4) < 0.2)

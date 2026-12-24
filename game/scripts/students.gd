@@ -170,6 +170,15 @@ func _stand(at: Vector3, facing: Vector3, look := {}) -> Dictionary:
 	return person
 
 
+## With the camera shut inside a building only those in it are worth drawing;
+## with no box everybody is.
+func set_inside(box: Variant) -> void:
+	for person in _people:
+		var here: bool = box == null or (box as AABB).has_point(person.root.position)
+		(person.skeleton as Node3D).visible = here
+		(person.blob as VisualInstance3D).layers = 1 if here else 0
+
+
 func build() -> void:
 	_rng.seed = 1994
 	_shadow_mesh = PlaneMesh.new()
@@ -192,7 +201,7 @@ func build() -> void:
 		_walk([v.call(19.0, 17, 3.4 * level), v.call(19.0, -28, 3.4 * level)], 1.1)
 	_walk([v.call(30, -20.2, 3.4), v.call(48, -20.2, 3.4)], 1.0)
 	_walk([v.call(52.5, 16, 3.4), v.call(52.5, -25, 3.4)], 1.2)
-	_stand(v.call(27.2, 13.5), v.call(27.2, 12.0))
+	_stand(v.call(27.2, 2.2), v.call(27.2, 0.7))
 	_teachers()
 	_bench_groups()
 	_terrace_groups()

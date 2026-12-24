@@ -41,6 +41,8 @@ var _walk_back := Vector3.ZERO
 var students: Node3D
 var talk: Node
 var _unbuilt: Array = []  # bodies still to be built (see Character.build_some)
+var _inside := ""  # the building everything else is switched off for
+var _inside_for := 0.0
 var game: Node
 ## The person the button would talk to, -1 when it would not.
 var _listener := -1
@@ -165,9 +167,62 @@ func loading() -> bool:
 	return not _unbuilt.is_empty()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if loading():
 		Character.build_some(_unbuilt, 4.0)
+	if not on_map:
+		_leave_out_the_unseen(delta)
+
+
+## The building the camera is in with no way out on screen, or "".
+func _shut_in() -> String:
+	var eye := get_viewport().get_camera_3d()
+	if eye == null:
+		return ""
+	for building in CampusBuilder.INSIDE:
+		var here: Dictionary = CampusBuilder.INSIDE[building]
+		if not (here.box as AABB).has_point(eye.global_position):
+			continue
+		var view := eye.get_frustum()
+		# Underground there is no way out to see.
+		for opening in here.openings if eye.global_position.y >= 0.0 else []:
+			# A floor or more above or below it, the slabs are in the way.
+			var height := eye.global_position.y
+			if height > (opening as AABB).end.y + 3.4 or height < (opening as AABB).position.y - 3.4:
+				continue
+			if _on_screen(view, (opening as AABB).grow(0.6)):
+				return ""
+		return building
+	return ""
+
+
+static func _on_screen(view: Array[Plane], box: AABB) -> bool:
+	for side in view:
+		# Off screen when the corner furthest inwards is still beyond a side.
+		var corner := box.position
+		for axis in 3:
+			if side.normal[axis] < 0.0:
+				corner[axis] += box.size[axis]
+		if side.is_point_over(corner):
+			return false
+	return true
+
+
+## Walls hide the whole yard, but it would still be drawn: inside a building
+## with no doorway in view, the school outside, the streets and the people in
+## them are switched off.
+func _leave_out_the_unseen(delta: float) -> void:
+	var building := _shut_in()
+	_inside_for -= delta
+	if building == _inside and (building == "" or _inside_for > 0.0):
+		return
+	_inside = building
+	_inside_for = 0.3  # people walk in and out
+	world.set_inside(building)
+	students.set_inside(null if building == "" else CampusBuilder.INSIDE[building].box)
+	vehicles.visible = building == ""
+	# (a paused street stays hidden)
+	streets.visible = building == "" and streets.is_physics_processing()
 
 
 func _vignette() -> TextureRect:
