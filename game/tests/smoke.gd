@@ -84,6 +84,11 @@ func _check(label: String, ok: bool) -> void:
 
 func _run() -> void:
 	await _frames(40)
+	var waited := 0
+	while main.loading() and waited < 600:
+		await _frames(5)
+		waited += 5
+	_check("everybody gets a body after the start", not main.loading())
 	# Passing traffic would get in the way of the other checks.
 	main.streets.pause(true)
 	var player: Node3D = main.player

@@ -9,6 +9,7 @@ const CameraRig := preload("res://scripts/camera_rig.gd")
 const TouchControls := preload("res://scripts/touch_controls.gd")
 const MapBuilder := preload("res://scripts/map_builder.gd")
 const Students := preload("res://scripts/students.gd")
+const Character := preload("res://scripts/character.gd")
 const Talk := preload("res://scripts/talk.gd")
 const BallGame := preload("res://scripts/ball_game.gd")
 const Basketball := preload("res://scripts/basketball.gd")
@@ -39,6 +40,7 @@ var _jack := {}  # while its driver is being pulled out
 var _walk_back := Vector3.ZERO
 var students: Node3D
 var talk: Node
+var _unbuilt: Array = []  # bodies still to be built (see Character.build_some)
 var game: Node
 ## The person the button would talk to, -1 when it would not.
 var _listener := -1
@@ -56,7 +58,9 @@ func _ready() -> void:
 		students = Students.new()
 		students.name = "Students"
 		add_child(students)
+		Character.waiting = _unbuilt
 		students.build()
+		Character.waiting = null
 		talk = Talk.new()
 		talk.name = "Talk"
 		talk.students = students
@@ -95,7 +99,10 @@ func _ready() -> void:
 		streets.vehicles = vehicles
 		streets.player = player
 		streets.car = car
+		Character.waiting = _unbuilt
 		add_child(streets)
+		Character.waiting = null
+		_nearest_last()
 
 	camera_rig = CameraRig.new()
 	camera_rig.name = "CameraRig"
@@ -140,6 +147,27 @@ func _ready() -> void:
 
 	get_viewport().size_changed.connect(_apply_render_scale)
 	_apply_render_scale()
+
+
+## Bodies are built a few a frame, those by the player first (build_some takes
+## from the end of the list).
+func _nearest_last() -> void:
+	var from := player.global_position
+	for job in _unbuilt:
+		var away := (job.mesh as Node3D).global_position.distance_to(from)
+		# The detailed body only shows close by.
+		job.order = away if not job.detail or away < 12.0 else away + 200.0
+	_unbuilt.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.order > b.order)
+
+
+## True until everybody has a body.
+func loading() -> bool:
+	return not _unbuilt.is_empty()
+
+
+func _process(_delta: float) -> void:
+	if loading():
+		Character.build_some(_unbuilt, 4.0)
 
 
 func _vignette() -> TextureRect:

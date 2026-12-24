@@ -140,6 +140,10 @@ func _spawn(look: Dictionary, at: Vector3) -> Dictionary:
 	blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	blob.visibility_range_end = 25.0
 	root.add_child(blob)
+	if Character.waiting != null:
+		# No shadow before there is somebody to cast it.
+		blob.scale = Vector3.ZERO
+		Character.waiting.back().shadow = blob
 	Character.swing(person, 0.0, 0.0)
 	add_child(root)
 	person.kind = "student"

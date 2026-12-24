@@ -847,6 +847,36 @@ static func _mesh(female: bool, top: int, bottom: int, face: int, style: int, ba
 	return mesh
 
 
+## While a list is set here, make() leaves the bodies empty and notes them in it,
+## so that the school can show before everyone in it is built. build_some()
+## fills them in afterwards.
+static var waiting = null
+
+
+static func _dress(skeleton: Skeleton3D, body: Array, detail: bool, material: Material) -> MeshInstance3D:
+	var later: bool = waiting != null
+	var mi := _instance(skeleton, null if later else _mesh(body[0], body[1], body[2], body[3], body[4],
+			body[5], body[6], body[7], body[8], detail), material)
+	if later:
+		waiting.append({"mesh": mi, "body": body, "detail": detail, "shadow": null})
+	return mi
+
+
+## Builds bodies from such a list, taking them from its end, for about `msec`
+## milliseconds (at least one).
+static func build_some(list: Array, msec: float) -> void:
+	var until := Time.get_ticks_usec() + int(msec * 1000.0)
+	while not list.is_empty():
+		var job: Dictionary = list.pop_back()
+		var body: Array = job.body
+		(job.mesh as MeshInstance3D).mesh = _mesh(body[0], body[1], body[2], body[3], body[4],
+				body[5], body[6], body[7], body[8], job.detail)
+		if job.shadow:
+			(job.shadow as Node3D).scale = Vector3.ONE
+		if Time.get_ticks_usec() >= until:
+			return
+
+
 static func _instance(skeleton: Skeleton3D, mesh: ArrayMesh, material: Material) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
@@ -897,10 +927,11 @@ static func make(look: Dictionary, lod := false) -> Dictionary:
 
 	skeleton.set_bone_pose_scale(HEAD, look.get("head", Vector3.ONE))
 	var watch := face % 2 == 0 and not top in [2, 5, 6]
-	var near := _instance(skeleton, _mesh(female, top, bottom, face, style, bag != null, watch, shoes, glasses, true), material)
+	var body := [female, top, bottom, face, style, bag != null, watch, shoes, glasses]
+	var near := _dress(skeleton, body, true, material)
 	var far: MeshInstance3D = null
 	if lod:
-		far = _instance(skeleton, _mesh(female, top, bottom, face, style, bag != null, watch, shoes, glasses, false), material)
+		far = _dress(skeleton, body, false, material)
 		# Further off a soft blob underfoot is enough: a real shadow for every
 		# one of them costs a second draw on a phone.
 		far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
