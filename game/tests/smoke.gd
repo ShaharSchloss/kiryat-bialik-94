@@ -370,6 +370,10 @@ func _run() -> void:
 	main.camera_rig.yaw = PI
 	await _frames(40)
 	await _shot("30b_bridge_300_400")
+	player.global_position = Vector3(-46.0, 0.2, -52.0)
+	main.camera_rig.yaw = PI
+	await _frames(40)
+	await _shot("30c_south_blocks")
 
 	# Offices under the terrace.
 	player.global_position = Vector3(12.6, 0.2, -13.0)

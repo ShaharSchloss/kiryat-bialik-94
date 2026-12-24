@@ -56,6 +56,7 @@ var car_yaw := PI * 0.5
 var map_blocks := [[17.4, 36.3, -31.0, 19.6], [-37.0, -19.9, -21.0, 22.0],
 	[-19.6, 17.4, -30.5, -16.2], [49.0, 63.0, -28.0, 19.6],
 	[36.3, 49.0, -22.0, -18.5], [-70.0, -40.0, 9.0, 22.0], [-52.0, -41.0, -20.0, 9.0], [-40.0, -37.0, 14.0, 20.0],
+	[-38.0, -20.0, -37.0, -23.0], [-71.0, -55.5, -45.0, -15.0],
 	[-53.0, -49.8, -119.0, -87.0], [-53.0, -46.6, -159.0, -123.0]]
 var map_roads := [[-196.0, 80.0, 29.3, 37.7]]
 var map_fences := [[-196.0, FENCE_Z, -22.6, FENCE_Z], [-16.4, FENCE_Z, 38.0, FENCE_Z], [43.5, FENCE_Z, SIDE_FENCE_X, FENCE_Z],
@@ -101,6 +102,7 @@ func build() -> void:
 	_bridge()
 	_fourth_row()
 	_bridge_300_400()
+	_south_blocks()
 	_terrace_building()
 	_courtyard()
 	_sports_court()
@@ -1068,7 +1070,8 @@ func _fourth_row() -> void:
 	_span(-52.0, -41.0, 0, h, -20.0, 9.0, "cream", 1)
 	_roof_edge(-70.0, -40.0, 9.0, 22.0, h)
 	_roof_edge(-52.0, -41.0, -20.0, 9.0, h)
-	_ribbons("z", -41.0, 1.0, -18.0, 7.0, [0, 1, 2])
+	_ribbons("z", -41.0, 1.0, -18.0, -12.0, [0, 1, 2])
+	_ribbons("z", -41.0, 1.0, -6.0, 7.0, [0, 1, 2])
 	_ribbons("z", -52.0, -1.0, -18.0, 7.0, [0, 1, 2])
 	_ribbons("x", 9.0, -1.0, -68.0, -54.0, [0, 1, 2])
 	_ribbons("z", -70.0, -1.0, 10.5, 20.5, [0, 1, 2])
@@ -1077,6 +1080,23 @@ func _fourth_row() -> void:
 	_label("בניין 400", Vector3(-55.0, 7.2, 22.14), 0.0, 0.75)
 	_b(Vector3(0.12, 0.8, 3.8), Vector3(-40.94, 2.9, -9.0), "sign_blue")
 	_label("בניין 400", Vector3(-40.86, 2.9, -9.0), PI * 0.5, 0.55)
+
+
+## The two buildings south-west of 300 and 400. What they were used for is not
+## known, so they carry no sign. Footprints from OpenStreetMap, the rest ours.
+func _south_blocks() -> void:
+	var low := 2 * FLOOR_H
+	_span(-38.0, -20.0, 0, low, -37.0, -23.0, "cream", 1)
+	_roof_edge(-38.0, -20.0, -37.0, -23.0, low)
+	_ribbons("x", -37.0, -1.0, -36.0, -22.0, [0, 1])
+	_ribbons("z", -38.0, -1.0, -35.0, -25.0, [0, 1])
+	_ribbons("z", -20.0, 1.0, -35.0, -25.0, [0, 1])
+	var h := 3 * FLOOR_H
+	_span(-71.0, -55.5, 0, h, -45.0, -15.0, "cream", 1)
+	_roof_edge(-71.0, -55.5, -45.0, -15.0, h)
+	_ribbons("z", -55.5, 1.0, -43.0, -17.0, [0, 1, 2])
+	_ribbons("z", -71.0, -1.0, -43.0, -17.0, [0, 1, 2])
+	_ribbons("x", -15.0, 1.0, -69.0, -57.0, [0, 1, 2])
 
 
 ## The bridge between buildings 300 and 400, on the first floor. You walk under
