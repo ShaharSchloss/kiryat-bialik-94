@@ -77,12 +77,29 @@ var _jack := false  # the vehicle offered has somebody in it
 var _two_wheels := false
 var _help_time := 9.0
 var _font: Font
+## The radar's map is one mesh in map metres, only moved and turned each frame;
+## drawing its shapes one by one cost over a hundred draw calls on a phone.
+var _radar_map: Node2D
+var _radar_top: Node2D  # what moves: people, arrow, rim and letters
+var _map_mesh: ArrayMesh
+var _map_built_for := 0.0  # the line widths depend on the screen
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_font = ThemeDB.fallback_font
+	_radar_map = Node2D.new()
+	var clip := ShaderMaterial.new()
+	clip.shader = preload("res://shaders/radar_clip.gdshader")
+	_radar_map.material = clip
+	_radar_map.draw.connect(func() -> void:
+		if _map_mesh:
+			_radar_map.draw_mesh(_map_mesh, null))
+	add_child(_radar_map)
+	_radar_top = Node2D.new()
+	_radar_top.draw.connect(_draw_radar_top)
+	add_child(_radar_top)
 
 
 func move_vector() -> Vector2:
@@ -353,6 +370,9 @@ func _draw() -> void:
 		_centered(_flash, Vector2(size.x * 0.5, size.y * 0.3), 96)
 	if not _speech.is_empty():
 		_bubble()
+	_radar_map.visible = not _map_open
+	_radar_top.visible = not _map_open
+	_radar_top.queue_redraw()
 	if _map_open:
 		_full_map()
 
@@ -456,23 +476,106 @@ func _arrow(at: Vector2, facing: Vector2, length: float) -> void:
 ## Round radar that turns with the camera; the letter shows where north is.
 func _radar(centre: Vector2, radius: float) -> void:
 	var zoom := 2.3 * _ui()  # pixels per metre
+	if _map_mesh == null or not is_equal_approx(_map_built_for, zoom):
+		_build_map_mesh(zoom)
 	var disc := PackedVector2Array()
 	for k in 40:
 		disc.append(centre + Vector2.from_angle(TAU * k / 40.0) * radius)
 	draw_colored_polygon(disc, Color(0.13, 0.17, 0.12, 0.92))
-	_shapes(func(p: Vector2) -> Vector2: return centre + ((p - _player_at) * zoom).rotated(_camera_yaw), disc)
+	_radar_map.transform = Transform2D(_camera_yaw, Vector2(zoom, zoom), 0.0, centre) * Transform2D(0.0, -_player_at)
+	var clip: ShaderMaterial = _radar_map.material
+	clip.set_shader_parameter("centre", get_global_transform() * centre)
+	clip.set_shader_parameter("radius", radius)
+
+
+## Every street, field and building, once, as coloured triangles.
+func _build_map_mesh(zoom: float) -> void:
+	_map_built_for = zoom
+	var points := PackedVector2Array()
+	var colors := PackedColorArray()
+	var fill := func(shape: PackedVector2Array, color: Color) -> void:
+		for i in Geometry2D.triangulate_polygon(shape):
+			points.append(shape[i])
+			colors.append(color)
+	var line := func(from: Vector2, to: Vector2, width: float, color: Color) -> void:
+		var side := (to - from).orthogonal().normalized() * width * 0.5
+		for p in [from + side, to + side, to - side, from + side, to - side, from - side]:
+			points.append(p)
+			colors.append(color)
+	var corners := func(r: Array) -> PackedVector2Array:
+		return PackedVector2Array([Vector2(r[0], r[2]), Vector2(r[1], r[2]), Vector2(r[1], r[3]), Vector2(r[0], r[3])])
+	var grey := Color(0.50, 0.50, 0.52)
+	for r in roads:
+		if r is PackedVector2Array:  # a street at an angle
+			fill.call(r, grey)
+	for oval in ovals:
+		fill.call(PackedVector2Array(oval[0]), oval[1])
+	for r in roads:
+		if not r is PackedVector2Array:
+			fill.call(corners.call(r), grey)
+	if not court.is_empty():
+		fill.call(corners.call(court), Color(0.24, 0.50, 0.40))
+	for r in blocks:
+		var shape: PackedVector2Array = corners.call(r)
+		fill.call(shape, Color(0.93, 0.85, 0.66))
+		for k in 4:
+			line.call(shape[k], shape[(k + 1) % 4], 2.0 / zoom, Color(0.1, 0.1, 0.1, 0.9))
+	for f in fences:
+		line.call(Vector2(f[0], f[1]), Vector2(f[2], f[3]), 2.5 / zoom, Color(1.0, 1.0, 1.0, 0.85))
+	_map_mesh = ArrayMesh.new()
+	if not points.is_empty():
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = points
+		arrays[Mesh.ARRAY_COLOR] = colors
+		_map_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	_radar_map.queue_redraw()
+
+
+## Above the map: everyone as dots in one batch, then the arrow, rim and letters.
+func _draw_radar_top() -> void:
+	var centre := _radar_center()
+	var radius := RADAR_RADIUS * _ui()
+	var zoom := 2.3 * _ui()
+	var item := _radar_top.get_canvas_item()
+	var points := PackedVector2Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	var patch := func(at: Vector2, size: float, sides: int, color: Color) -> void:
+		var first := points.size()
+		for k in sides:
+			points.append(at + Vector2.from_angle(TAU * (k + 0.5) / sides) * size)
+			colors.append(color)
+		for k in range(1, sides - 1):
+			indices.append_array(PackedInt32Array([first, first + k, first + k + 1]))
+	for p in _others:
+		var at := centre + ((p - _player_at) * zoom).rotated(_camera_yaw)
+		if at.distance_to(centre) < radius - 3.0:
+			patch.call(at, 4.2, 8, Color(0.35, 0.85, 1.0))
+	var car_at := centre + ((_car_at - _player_at) * zoom).rotated(_camera_yaw)
+	if not _driving and car_at.distance_to(centre) < radius - 6.0:
+		patch.call(car_at, 8.5, 4, Color(0.95, 0.15, 0.10))
+	if not points.is_empty():
+		RenderingServer.canvas_item_add_triangle_array(item, indices, points, colors)
 	for place in places:
 		if str(place[0]).begins_with("בניין"):
 			var at := centre + ((Vector2(place[1], place[2]) - _player_at) * zoom).rotated(_camera_yaw)
 			if at.distance_to(centre) < radius - 22.0:
-				_centered(str(place[0]).trim_prefix("בניין "), at + Vector2(0, 8), int(22 * _ui()), Color(0.1, 0.1, 0.12))
-	_arrow(centre, Vector2(-sin(_player_heading), -cos(_player_heading)).rotated(_camera_yaw), 14.0 * _ui())
-	draw_arc(centre, radius, 0.0, TAU, 56, Color(0.95, 0.86, 0.45), 4.0, true)
-	draw_arc(centre, radius + 4.0, 0.0, TAU, 56, Color(0.05, 0.05, 0.05, 0.95), 4.0, true)
+				_label(_radar_top, str(place[0]).trim_prefix("בניין "), at + Vector2(0, 8), int(22 * _ui()), Color(0.1, 0.1, 0.12))
+	var facing := Vector2(-sin(_player_heading), -cos(_player_heading)).rotated(_camera_yaw)
+	var side := facing.orthogonal()
+	var length := 14.0 * _ui()
+	var tip := PackedVector2Array([centre + facing * length, centre - facing * length * 0.65 + side * length * 0.65,
+		centre - facing * length * 0.65 - side * length * 0.65])
+	_radar_top.draw_colored_polygon(tip, Color(1.0, 0.95, 0.20))
+	tip.append(tip[0])
+	_radar_top.draw_polyline(tip, Color.BLACK, 2.0, true)
+	_radar_top.draw_arc(centre, radius, 0.0, TAU, 56, Color(0.95, 0.86, 0.45), 4.0, true)
+	_radar_top.draw_arc(centre, radius + 4.0, 0.0, TAU, 56, Color(0.05, 0.05, 0.05, 0.95), 4.0, true)
 	# North is between +X (north-west) and +Z (north-east).
 	var north := centre + Vector2(1, 1).normalized().rotated(_camera_yaw) * radius
-	draw_circle(north, 17.0, Color(0.05, 0.05, 0.05, 0.95))
-	_centered("צ", north + Vector2(0, 9), 26)
+	_radar_top.draw_circle(north, 17.0, Color(0.05, 0.05, 0.05, 0.95))
+	_label(_radar_top, "צ", north + Vector2(0, 9), 26)
 
 
 ## The whole campus, turned so the front street (north-east) is at the bottom.
@@ -515,7 +618,11 @@ func _button(center: Vector2, label: String, down: bool) -> void:
 
 
 func _centered(text: String, at: Vector2, font_size: int, color := Color.WHITE) -> void:
+	_label(self, text, at, font_size, color)
+
+
+func _label(on: CanvasItem, text: String, at: Vector2, font_size: int, color := Color.WHITE) -> void:
 	var width := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	var pos := at - Vector2(width * 0.5, 0)
-	draw_string_outline(_font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 8, Color(0, 0, 0, color.a * 0.75))
-	draw_string(_font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+	on.draw_string_outline(_font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 8, Color(0, 0, 0, color.a * 0.75))
+	on.draw_string(_font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)

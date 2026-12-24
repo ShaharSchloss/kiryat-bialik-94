@@ -62,6 +62,7 @@ var _links := {}  # node -> neighbouring nodes
 var _holders := {}  # junction -> the vehicle crossing it
 var _time := 0.0
 var _next_event := 14.0
+var _in_the_way: Array = []  # [who, where], gathered once a tick
 var _bubbles: Array = []
 var _sounds := {}
 
@@ -216,7 +217,9 @@ func _car_body(paint: String) -> Node3D:
 		var mi := MeshInstance3D.new()
 		mi.mesh = (tools[key] as SurfaceTool).commit()
 		mi.material_override = mats[key]
-		mi.visibility_range_end = 190.0
+		mi.visibility_range_end = 100.0
+		# The blob under it stands for its shadow.
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		visual.add_child(mi)
 	visual.add_child(_shadow(2.8, 5.4))
 	return visual
@@ -274,7 +277,8 @@ func _make_rider(kind: String, index: int) -> Dictionary:
 		var mi := MeshInstance3D.new()
 		mi.mesh = parts[key]
 		mi.material_override = mats[key]
-		mi.visibility_range_end = 120.0
+		mi.visibility_range_end = 70.0
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		visual.add_child(mi)
 	visual.add_child(_shadow(0.9, 2.2))
 	add_child(node)
@@ -289,7 +293,7 @@ func _make_rider(kind: String, index: int) -> Dictionary:
 func _seat_rider(mover: Dictionary) -> void:
 	var kind: String = mover.kind
 	var rider := Character.make(students.make_look(), true)
-	Character.set_range(rider, 60.0)
+	Character.set_range(rider, 45.0)
 	var seat := Vector2(0.80, 0.36) if kind == "scooter" else Vector2(0.93, 0.22 if kind == "bicycle" else 0.28)
 	(rider.root as Node3D).position = Vector3(0, seat.x - 0.84, seat.y - 0.03)
 	if kind == "scooter":
@@ -344,22 +348,27 @@ func _release(mover: Dictionary) -> void:
 func _blocked(mover: Dictionary, forward: Vector2, length: float) -> bool:
 	var at := _flat(mover.node)
 	var half := 1.15 if mover.kind == "car" else 0.6
-	var points: Array[Vector2] = [_focus()]
-	if car:
-		points.append(Vector2(car.global_position.x, car.global_position.z))
-	for walker in walkers:
-		points.append(_flat(walker.person.root))
-	for other in cars + riders:
-		if not is_same(other, mover):
-			points.append(_flat(other.node))
-	for animal in animals:
-		points.append(_flat(animal.root))
-	for p in points:
-		var to := p - at
+	for entry in _in_the_way:
+		if is_same(entry[0], mover):
+			continue
+		var to: Vector2 = entry[1] - at
 		var ahead := to.dot(forward)
 		if ahead > 0.6 and ahead < length and absf(to.dot(forward.orthogonal())) < half:
 			return true
 	return false
+
+
+## The player, their car, people, traffic and animals, where they are now.
+func _look_around() -> void:
+	_in_the_way = [[null, _focus()]]
+	if car:
+		_in_the_way.append([null, Vector2(car.global_position.x, car.global_position.z)])
+	for walker in walkers:
+		_in_the_way.append([null, _flat(walker.person.root)])
+	for other in cars + riders:
+		_in_the_way.append([other, _flat(other.node)])
+	for animal in animals:
+		_in_the_way.append([null, _flat(animal.root)])
 
 
 ## Struck: it slides and turns until friction has it, then finds its way again.
@@ -549,7 +558,7 @@ func _stroll(walker: Dictionary, delta: float) -> void:
 
 
 ## Two who meet may stop for a word.
-func _meetings() -> void:
+func _meetings(delta: float) -> void:
 	for i in walkers.size():
 		var a: Dictionary = walkers[i]
 		if a.wait > 0.0 or a.errand != Vector2.INF:
@@ -559,7 +568,7 @@ func _meetings() -> void:
 			if b.wait > 0.0 or b.errand != Vector2.INF:
 				continue
 			var gap := _flat(a.person.root).distance_to(_flat(b.person.root))
-			if gap < 2.2 and gap > 0.7 and _rng.randf() < 0.008:
+			if gap < 2.2 and gap > 0.7 and _rng.randf() < 0.5 * delta:
 				var time := _rng.randf_range(6.0, 12.0)
 				a.wait = time
 				b.wait = time
@@ -700,6 +709,7 @@ func _physics_process(delta: float) -> void:
 	_flee(delta)
 	_time += delta
 	var focus := _focus()
+	_look_around()
 	for mover in cars + riders:
 		if _flat(mover.node).distance_to(focus) > FAR:
 			_respawn_mover(mover)
@@ -708,7 +718,7 @@ func _physics_process(delta: float) -> void:
 		if _flat(walker.person.root).distance_to(focus) > 80.0 and not students.is_talking(walker.index):
 			_respawn_walker(walker)
 		_stroll(walker, delta)
-	_meetings()
+	_meetings(delta)
 	for animal in animals:
 		_roam(animal, delta)
 	_next_event -= delta

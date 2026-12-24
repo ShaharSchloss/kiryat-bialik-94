@@ -30,6 +30,8 @@ locale/include_text_server_data=true
 ; Everything moves on the 60 Hz physics tick; draw it in between, so that it is
 ; smooth at whatever rate the screen runs (40 on one phone, 120 on a tablet).
 common/physics_interpolation=true
+; Half the game logic per second on a phone; interpolation keeps it smooth.
+common/physics_ticks_per_second=30
 
 [rendering]
 

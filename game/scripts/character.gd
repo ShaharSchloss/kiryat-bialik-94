@@ -901,6 +901,9 @@ static func make(look: Dictionary, lod := false) -> Dictionary:
 	var far: MeshInstance3D = null
 	if lod:
 		far = _instance(skeleton, _mesh(female, top, bottom, face, style, bag != null, watch, shoes, glasses, false), material)
+		# Further off a soft blob underfoot is enough: a real shadow for every
+		# one of them costs a second draw on a phone.
+		far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 	var root := Node3D.new()
 	root.add_child(skeleton)

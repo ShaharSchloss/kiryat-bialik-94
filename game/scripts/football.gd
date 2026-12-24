@@ -69,6 +69,8 @@ func _build() -> void:
 			"height": 1.0 + (i % 3) * 0.02}
 		var parts := Character.make(look, true)
 		Character.set_range(parts, 90.0)
+		# Seen from the stand, and only ten of them: keep their shadows.
+		(parts.far as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		add_child(parts.root)
 		men.append({"parts": parts, "node": parts.root, "team": team, "slot": i % 5, "keeper": keeper,
 			"phase": 0.0, "busy": 0.0, "react": 0.0, "lunge": Vector3.ZERO, "speed": 0.0, "think": _rng.randf()})
