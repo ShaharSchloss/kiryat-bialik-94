@@ -17,10 +17,11 @@ const MINE := "אני: "
 ## North-east of the front fence is the street; the school is behind it.
 const OUTSIDE_Z := 25.0
 ## What each kind of person talks about, in turn: at school, and in the street.
-const INSIDE_TALK := {"student": ["school", "memory", "school", "joke"], "teacher": ["staff", "teacher"],
-	"guard": ["gate", "guard"], "neighbour": ["neighbour", "grown", "street"]}
-const STREET_TALK := {"student": ["street", "news", "street", "school"],
-	"neighbour": ["news", "neighbour", "grown", "street"]}
+## A group is named with " m" or " f" for the voice it was written for, or
+## without either when anyone can say it.
+const INSIDE_TALK := {"student": ["school"], "teacher": ["teacher", "grown"], "guard": ["gate", "grown"],
+	"neighbour": ["grown"], "kiosk": ["kiosk"]}
+const STREET_TALK := {"student": ["street", "street", "school"]}
 
 var students: Node3D
 var text := ""
@@ -120,6 +121,18 @@ func _draw_line_from(group: String) -> String:
 	return _decks[group].pop_back()
 
 
+## The groups among `names` that this voice has lines in.
+func _cycle(names: Array, female: bool) -> Array:
+	var out: Array = []
+	for name: String in names:
+		var voiced := name + (" f" if female else " m")
+		if _groups.has(voiced):
+			out.append(voiced)
+		elif _groups.has(name):
+			out.append(name)
+	return out if not out.is_empty() else ["grown f" if female else "grown m"]
+
+
 ## Start or carry on a conversation with person `index`.
 func say(index: int, listener: Vector3) -> void:
 	var first := speaker != index
@@ -132,7 +145,7 @@ func say(index: int, listener: Vector3) -> void:
 	var kind: String = students.kind_of(index)
 	var outside: bool = (students.position_of(index) as Vector3).z > OUTSIDE_Z
 	var talk: Dictionary = STREET_TALK if outside and STREET_TALK.has(kind) else INSIDE_TALK
-	var cycle: Array = talk.get(kind, talk["student"])
+	var cycle := _cycle(talk.get(kind, INSIDE_TALK["student"]), students.female_of(index))
 	var key := "%s %s" % [kind, outside]
 	var count: int = _counts.get(key, 0)
 	_counts[key] = count + 1

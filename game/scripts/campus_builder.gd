@@ -21,6 +21,9 @@ const FENCE_LAYER := 16  # blocks people and cars, not the camera
 const DESK_FIRST := 3.3
 const DESK_GAP := 1.8
 const FENCE_Z := 24.9  # front fence; students pass between it and the buildings
+## Where the seller of the Casino kiosk stands (x, z). The kiosk was next to the
+## school; the exact spot here is a guess, and everything moves with this.
+const KIOSK := Vector2(-28.0, 26.45)
 const SIDE_FENCE_X := 68.0  # north-west fence, along HaGalil street
 const SIDEWALK_Z := 27.0
 const ROAD_Z := 33.5
@@ -64,6 +67,7 @@ var map_fences := [[-196.0, FENCE_Z, -22.6, FENCE_Z], [-16.4, FENCE_Z, 38.0, FEN
 var map_places := [["שער ראשי", -19.5, 24.9], ["שער צפון-מערבי", 40.7, 24.9], ["אופנועים", 52.0, 27.0],
 	["אופניים", 28.0, 27.0], ["מרפסת", -1.0, -23.0], ["חצר", -6.0, 4.0], ["כדורסל", -86.0, -13.0],
 	["בניין 200", 27.0, -5.0], ["בניין 100", 56.0, -5.0], ["גשר", 42.6, -24.5], ["חדר מורים והנהלה", 8.0, -19.0], ["ניר עם", -34.0, 33.5],
+	["קיוסק הקזינו", -28.0, 26.5],
 	["בניין 400", -61.0, -9.0], ["בית התלמיד", -24.0, -10.0], ["מגרש כדורגל", -145.0, -58.0], ["טריבונה", -103.0, -58.0]]
 var map_court := [-100.0, -72.0, -34.0, 8.0]
 ## Street names north-east of the school, for the neighbourhood's own map.
@@ -1561,6 +1565,30 @@ func _fence_and_gate() -> void:
 	_b(Vector3(3.4, 0.5, 0.1), Vector3(47.0, 2.3, FENCE_Z + 0.1), "sign_blue")
 	_label("כניסה צפון-מערבית", Vector3(47.0, 2.3, FENCE_Z + 0.17), 0.0, 0.3)
 	_street_sign("ניר עם", -10.0, 28.4)
+	_kiosk(KIOSK.x, KIOSK.y)
+
+
+## A small kiosk on the pavement, its back to the school fence, open to the street.
+func _kiosk(x: float, z: float) -> void:
+	_span(x - 1.3, x + 1.3, 0, 2.35, z - 0.85, z - 0.7, "cream", 1)
+	for side in [-1.3, 1.18]:
+		_span(x + side, x + side + 0.12, 0, 2.35, z - 0.7, z + 0.7, "cream", 1)
+	# The counter, with bottles and jars of sweets on it.
+	_span(x - 1.18, x + 1.18, 0, 1.02, z + 0.45, z + 0.7, "cream_dark", 1)
+	_span(x - 1.22, x + 1.22, 1.02, 1.08, z + 0.4, z + 0.78, "frame")
+	for i in 4:
+		_cyl(0.05, 0.3, Vector3(x - 1.0 + i * 0.16, 1.23, z + 0.6), "teal" if i % 2 == 0 else "flower")
+		_cyl(0.09, 0.18, Vector3(x + 0.45 + i * 0.2, 1.17, z + 0.6), "flower" if i % 2 == 0 else "awning")
+	# Shelves behind the seller, with packets on them.
+	for h in [1.45, 1.9]:
+		_span(x - 1.18, x + 1.18, h, h + 0.05, z - 0.7, z - 0.48, "frame")
+		for i in 11:
+			_b(Vector3(0.14, 0.22 - 0.05 * (i % 2), 0.12), Vector3(x - 1.0 + i * 0.2, h + 0.15 - 0.025 * (i % 2), z - 0.59),
+				["flower", "teal", "awning", "cream_dark"][(i + int(h * 2)) % 4])
+	_span(x - 1.55, x + 1.55, 2.35, 2.5, z - 1.0, z + 1.25, "awning")
+	_b(Vector3(2.7, 0.5, 0.08), Vector3(x, 2.77, z + 1.2), "sign_blue")
+	_label("קיוסק הקזינו", Vector3(x, 2.77, z + 1.25), 0.0, 0.34)
+	_shadow(x, z, 3.6, 2.6)
 
 
 func _street_sign(text: String, x: float, z: float) -> void:

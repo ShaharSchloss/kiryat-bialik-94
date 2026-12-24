@@ -1,4 +1,5 @@
 extends SceneTree
+const CampusBuilder := preload("res://scripts/campus_builder.gd")
 ## Smoke test: drives the game with synthetic touches and saves screenshots.
 ## Run: godot --path game -s tests/smoke.gd -- <output_dir>
 
@@ -411,22 +412,36 @@ func _run() -> void:
 	_touch(4, main.controls._car_center(), false)
 	await _frames(10)
 	_check("pressing again brings another line", main.talk.text != first and not main.talk.text.is_empty())
-	_check("which is the player's own turn (%s)" % main.talk.text, main.talk.text.begins_with("אני: "))
 	_check("the line is also handed to the voice", not main.talk.spoken.is_empty())
+	# An exchange, such as those kept in talk-archive, still goes turn by turn.
+	main.talk._rest = ["שלום.", "מה נשמע?", "הכל טוב."]
+	main.talk._said = 0
+	main.talk._next_turn()
 	main.talk._left = 0.01
 	await _frames(5)
-	_check("the exchange goes on by itself", main.talk.speaker >= 0 and not main.talk.text.begins_with("אני: ")
-		and not main.talk.text.is_empty() and main.talk._rest.is_empty())
-	_check("no unfilled choice is shown (%s)" % main.talk.text, not main.talk.text.contains("{"))
+	_check("an exchange goes on to the player's own turn (%s)" % main.talk.text, main.talk.text.begins_with("אני: "))
+	main.talk._left = 0.01
+	await _frames(5)
+	_check("and back again", main.talk.text == "הכל טוב." and main.talk._rest.is_empty())
 	var unread: Array = []
+	var spoken_lines := 0
 	for group in main.talk._groups.values():
 		for line in group:
-			for turn in (line as String).split(" // "):
-				for female in [false, true]:
-					var said: String = main.talk.reading(turn, female)
-					if said == turn or said.contains("{") or said.contains("|"):
-						unread.append(turn)
-	_check("every line has its voweled reading text %s" % [unread.slice(0, 2)], unread.is_empty())
+			spoken_lines += 1
+			for female in [false, true]:
+				var said: String = main.talk.reading(line, female)
+				if said == line or said.contains("{") or said.contains("|"):
+					unread.append(line)
+	_check("all %d lines have their voweled reading text %s" % [spoken_lines, unread.slice(0, 2)],
+		spoken_lines == 146 and unread.is_empty())
+	var silent: Array = []
+	for i in main.students._people.size():
+		var who: Dictionary = main.students._people[i]
+		for table in [main.talk.INSIDE_TALK, main.talk.STREET_TALK]:
+			for name in main.talk._cycle(table.get(who.kind, ["school"]), who.female):
+				if not main.talk._groups.has(name):
+					silent.append([who.kind, name])
+	_check("everybody has something to say %s" % [silent.slice(0, 3)], silent.is_empty())
 	_touch(4, main.controls._voice_rect().get_center(), true)
 	_touch(4, main.controls._voice_rect().get_center(), false)
 	await _frames(5)
@@ -793,6 +808,20 @@ func _living_streets() -> void:
 		await physics_frame
 	var gap: float = lane_car.node.position.z - player.global_position.z
 	_check("a car waits for someone in the road (%.1f m, %.1f m/s)" % [gap, lane_car.speed], gap > 2.0 and lane_car.speed < 0.3)
+
+	# The Casino kiosk by the fence, and the one behind its counter.
+	var kiosk := CampusBuilder.KIOSK
+	player.global_position = Vector3(kiosk.x, 0.2, kiosk.y + 1.7)
+	main.camera_rig.yaw = 0.0
+	await _frames(40)
+	var seller: int = main._listener
+	_check("the kiosk's seller can be spoken to", seller >= 0 and main.students.kind_of(seller) == "kiosk")
+	main.act()
+	await _frames(10)
+	_check("and speaks of the kiosk's lines (%s)" % main.talk.text,
+		main.talk.speaker == seller and main.talk._groups["kiosk m"].has(main.talk.text))
+	await _shot("57_kiosk")
+	main.talk.stop()
 
 	# Passers-by can be spoken to.
 	var walker: Dictionary = streets.walkers[1]

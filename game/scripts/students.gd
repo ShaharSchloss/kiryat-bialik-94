@@ -263,6 +263,11 @@ func build() -> void:
 	orange.albedo_color = Color(0.85, 0.38, 0.06)
 	_ball.material_override = orange
 	add_child(_ball)
+	# Behind the counter of the Casino kiosk. Added last, so that the others keep
+	# the looks they had.
+	var seller := _stand(Vector3(CampusBuilder.KIOSK.x, 0, CampusBuilder.KIOSK.y), Vector3(CampusBuilder.KIOSK.x, 0, 60),
+		_teacher_look(false, Color(0.45, 0.44, 0.43), 10, Color(0.82, 0.78, 0.66), 0, false))
+	seller.kind = "kiosk"
 
 
 ## Sit someone on a seat: `spot` is on the floor under it, `top` is the seat's
