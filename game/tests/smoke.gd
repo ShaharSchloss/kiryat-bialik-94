@@ -84,13 +84,13 @@ func _check(label: String, ok: bool) -> void:
 
 func _run() -> void:
 	await _frames(40)
+	# Passing traffic would get in the way of the other checks.
+	main.streets.pause(true)
 	var waited := 0
 	while main.loading() and waited < 600:
 		await _frames(5)
 		waited += 5
 	_check("everybody gets a body after the start", not main.loading())
-	# Passing traffic would get in the way of the other checks.
-	main.streets.pause(true)
 	var player: Node3D = main.player
 	var car: Node3D = main.car  # changes when another vehicle is taken
 	var size: Vector2 = main.controls.size
@@ -290,6 +290,8 @@ func _run() -> void:
 	_touch(2, button, false)
 	await _frames(10)
 	_check("gets off the motorcycle", not main.driving and player.visible)
+	# A fast ride can end in a spill: the rider has to be up before going on.
+	await _until(func() -> bool: return not player.is_down(), 300)
 	await _shot("34_parked_bike")
 
 	# A parked car.
