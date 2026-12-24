@@ -129,14 +129,14 @@ func _run() -> void:
 		await _frames(60)
 		await _shot(view[0])
 
-	# The court (south-east) is reachable on foot along the fence.
-	player.global_position = Vector3(-20, 0.2, 20.2)
+	# The far end of the front passage is reachable on foot along the fence.
+	player.global_position = Vector3(-18.0, 0.2, 23.4)
 	main.camera_rig.yaw = PI * 0.5
 	_touch(0, Vector2(200, size.y - 200), true)
 	_drag(0, Vector2(200, size.y - 320), Vector2(0, -120))
 	await _frames(1020)
 	_touch(0, Vector2(200, size.y - 320), false)
-	_check("walks to the sports court (x %.1f)" % player.global_position.x, player.global_position.x < -72.0)
+	_check("walks along the front of buildings 300 and 400 (x %.1f)" % player.global_position.x, player.global_position.x < -72.0)
 
 	# In through the north-west gate, past the guard's booth.
 	player.global_position = Vector3(40.7, 0.2, 28.0)
@@ -358,11 +358,18 @@ func _run() -> void:
 	await _frames(10)
 	_check("gets out of it", not main.driving and player.visible)
 
-	# Building 400's signs.
-	player.global_position = Vector3(-61.0, 0.2, 21.0)
+	# Buildings 300 and 400: their signs, and the way south under the bridge.
+	player.global_position = Vector3(-47.0, 0.2, 31.0)
 	main.camera_rig.yaw = 0.0
 	await _frames(40)
 	await _shot("30_building400")
+	player.global_position = Vector3(-38.5, 0.2, 23.4)
+	await _walk_route([Vector3(-38.5, 0, 9.0), Vector3(-38.5, 0, -8.0)], 900)
+	_check("walks under the bridge between 300 and 400 (x %.1f z %.1f)" % [player.global_position.x,
+		player.global_position.z], player.global_position.z < -6.0 and player.global_position.y < 1.0)
+	main.camera_rig.yaw = PI
+	await _frames(40)
+	await _shot("30b_bridge_300_400")
 
 	# Offices under the terrace.
 	player.global_position = Vector3(12.6, 0.2, -13.0)

@@ -53,9 +53,9 @@ var spawn_yaw := 0.0
 var car_yaw := PI * 0.5
 
 ## Footprints [x0, x1, z0, z1] for the on-screen radar.
-var map_blocks := [[17.4, 36.3, -31.0, 19.6], [-46.4, -28.6, -31.0, 7.7], [-46.4, -27.0, 7.7, 18.9],
-	[-28.6, -19.9, -27.5, 7.7], [-19.6, 17.4, -30.5, -16.2], [49.0, 63.0, -28.0, 19.6],
-	[36.3, 49.0, -22.0, -18.5], [-68.0, -54.0, -30.0, 12.0],
+var map_blocks := [[17.4, 36.3, -31.0, 19.6], [-37.0, -19.9, -21.0, 22.0],
+	[-19.6, 17.4, -30.5, -16.2], [49.0, 63.0, -28.0, 19.6],
+	[36.3, 49.0, -22.0, -18.5], [-70.0, -40.0, 9.0, 22.0], [-52.0, -41.0, -20.0, 9.0], [-40.0, -37.0, 14.0, 20.0],
 	[-53.0, -49.8, -119.0, -87.0], [-53.0, -46.6, -159.0, -123.0]]
 var map_roads := [[-196.0, 80.0, 29.3, 37.7]]
 var map_fences := [[-196.0, FENCE_Z, -22.6, FENCE_Z], [-16.4, FENCE_Z, 38.0, FENCE_Z], [43.5, FENCE_Z, SIDE_FENCE_X, FENCE_Z],
@@ -64,7 +64,7 @@ var map_fences := [[-196.0, FENCE_Z, -22.6, FENCE_Z], [-16.4, FENCE_Z, 38.0, FEN
 var map_places := [["שער ראשי", -19.5, 24.9], ["שער צפון-מערבי", 40.7, 24.9], ["אופנועים", 52.0, 27.0],
 	["אופניים", 28.0, 27.0], ["מרפסת", -1.0, -23.0], ["חצר", -6.0, 4.0], ["כדורסל", -23.0, -113.0],
 	["בניין 200", 27.0, -5.0], ["בניין 100", 56.0, -5.0], ["גשר", 42.6, -24.5], ["חדר מורים והנהלה", 8.0, -19.0], ["ניר עם", -34.0, 33.5],
-	["בניין 400", -61.0, -9.0], ["בית התלמיד", -24.0, -10.0], ["מגרש כדורגל", -88.0, -127.0], ["טריבונה", -50.0, -127.0]]
+	["בניין 300", -28.5, 1.0], ["בניין 400", -52.0, 14.0], ["בית התלמיד", -24.0, -10.0], ["מגרש כדורגל", -88.0, -127.0], ["טריבונה", -50.0, -127.0]]
 var map_court := [-37.0, -9.0, -134.0, -92.0]
 ## Street names north-east of the school, for the neighbourhood's own map.
 var hood_places := []
@@ -100,6 +100,7 @@ func build() -> void:
 	_building_100()
 	_bridge()
 	_fourth_row()
+	_bridge_300_400()
 	_terrace_building()
 	_courtyard()
 	_sports_court()
@@ -1059,37 +1060,56 @@ func _bridge() -> void:
 	_label("לבניין 200", Vector3(49.45, UPPER + 2.55, -20.25), PI * 0.5, 0.24, Color(0.1, 0.25, 0.3))
 
 
-## The fourth row, building 400, south-east of the others.
+## Building 400, the end of the fourth row by HaHagana: a long leg with a wider
+## head towards Nir Am. Footprint from OpenStreetMap; heights and looks are ours.
 func _fourth_row() -> void:
 	var h := 3 * FLOOR_H
-	_span(-68.0, -54.0, 0, h, -30.0, 12.0, "cream", 1)
-	_roof_edge(-68.0, -54.0, -30.0, 12.0, h)
-	_ribbons("z", -54.0, 1.0, -27.0, 10.0, [0, 1, 2])
-	_ribbons("z", -68.0, -1.0, -27.0, 10.0, [0, 1, 2])
-	_b(Vector3(5.2, 1.0, 0.12), Vector3(-61.0, 7.2, 12.06), "sign_blue")
-	_label("בניין 400", Vector3(-61.0, 7.2, 12.14), 0.0, 0.75)
-	_b(Vector3(0.12, 0.8, 3.8), Vector3(-53.94, 2.9, -9.0), "sign_blue")
-	_label("בניין 400", Vector3(-53.86, 2.9, -9.0), PI * 0.5, 0.55)
+	_span(-70.0, -40.0, 0, h, 9.0, 22.0, "cream", 1)
+	_span(-52.0, -41.0, 0, h, -20.0, 9.0, "cream", 1)
+	_roof_edge(-70.0, -40.0, 9.0, 22.0, h)
+	_roof_edge(-52.0, -41.0, -20.0, 9.0, h)
+	_ribbons("z", -41.0, 1.0, -18.0, 7.0, [0, 1, 2])
+	_ribbons("z", -52.0, -1.0, -18.0, 7.0, [0, 1, 2])
+	_ribbons("x", 9.0, -1.0, -68.0, -54.0, [0, 1, 2])
+	_ribbons("z", -70.0, -1.0, 10.5, 20.5, [0, 1, 2])
+	_ribbons("x", 22.0, 1.0, -68.0, -42.0, [0, 1])
+	_b(Vector3(5.2, 1.0, 0.12), Vector3(-55.0, 7.2, 22.06), "sign_blue")
+	_label("בניין 400", Vector3(-55.0, 7.2, 22.14), 0.0, 0.75)
+	_b(Vector3(0.12, 0.8, 3.8), Vector3(-40.94, 2.9, -9.0), "sign_blue")
+	_label("בניין 400", Vector3(-40.86, 2.9, -9.0), PI * 0.5, 0.55)
 
 
-## The wing across the courtyard, with the low one-storey strip in front of it.
+## The bridge between buildings 300 and 400, on the first floor. You walk under
+## it; neither building can be entered.
+func _bridge_300_400() -> void:
+	_span(-40.0, -37.0, UPPER - 0.25, UPPER, 14.0, 20.0, "concrete", 1)
+	for z in [[13.75, 14.0], [20.0, 20.25]]:
+		_span(-40.0, -37.0, UPPER, UPPER + 1.0, z[0], z[1], "cream")
+		_span(-40.0, -37.0, 5.7, 5.95, z[0], z[1], "cream")
+		for x in [-39.9, -38.5, -37.1]:
+			_b(Vector3(0.09, 1.75, 0.09), Vector3(x, UPPER + 1.85, (z[0] + z[1]) * 0.5), "teal")
+	_span(-40.2, -36.8, 5.95, 6.2, 13.5, 20.5, "concrete")
+	_shadow(-38.5, 17.0, 4.0, 7.5, 0.05)
+
+
+## Building 300, the third row. Its ground floor towards the courtyard holds the
+## pupils' club; the floors above reach the same face.
 func _west_wing() -> void:
 	var h := 4 * FLOOR_H
-	_span(-46.4, -28.6, 0, h, -31.0, 7.7, "cream", 1)
-	_roof_edge(-46.4, -28.6, -31.0, 7.7, h)
-	_span(-46.4, -27.0, 0, h - FLOOR_H, 7.7, 18.9, "cream", 1)
-	_roof_edge(-46.4, -27.0, 7.7, 18.9, h - FLOOR_H)
-	_ribbons("z", -28.6, 1.0, -29.0, 6.0, [1, 2, 3])
-	_ribbons("z", -27.0, 1.0, 9.0, 18.0, [0, 1, 2])
-	_ribbons("z", -46.4, -1.0, -29.0, 17.0, [0, 1, 2])
-	_span(-28.6, -19.9, 0, 3.5, -27.5, -16.0, "cream", 1)
-	_span(-28.6, -19.9, 0, 3.5, -4.0, 7.7, "cream", 1)
-	_span(-28.8, -19.7, 3.5, 3.75, -27.7, 7.9, "concrete", 1)
-	_ribbons("z", -19.9, 1.0, -15.4, -11.4, [0])
-	_ribbons("z", -19.9, 1.0, -8.6, 6.0, [0])
+	_span(-37.0, -28.6, 0, h, -21.0, 22.0, "cream", 1)
+	_span(-28.6, -19.9, 0, 3.5, -21.0, -16.0, "cream", 1)
+	_span(-28.6, -19.9, 0, 3.5, -4.0, 22.0, "cream", 1)
+	_span(-28.6, -19.9, 3.5, h, -21.0, 22.0, "cream", 1)
+	_roof_edge(-37.0, -19.9, -21.0, 22.0, h)
+	_ribbons("z", -19.9, 1.0, -18.0, 20.0, [1, 2, 3])
+	_ribbons("z", -19.9, 1.0, -19.6, -11.4, [0])
+	_ribbons("z", -19.9, 1.0, -8.6, 20.0, [0])
+	_ribbons("z", -37.0, -1.0, -19.0, 11.0, [0, 1, 2, 3])
+	_b(Vector3(5.2, 1.0, 0.12), Vector3(-28.5, 7.2, 22.06), "sign_blue")
+	_label("בניין 300", Vector3(-28.5, 7.2, 22.14), 0.0, 0.75)
 	_club()
 	for unit in [[1, -20.0], [2, -6.0], [3, 2.0], [1, 4.0]]:
-		_aircon(-28.6, 0.55 + int(unit[0]) * FLOOR_H + 0.1, unit[1], 1.0)
+		_aircon(-37.0, 0.55 + int(unit[0]) * FLOOR_H + 0.1, unit[1], -1.0)
 
 
 ## Under the terrace: the entrance hall, the teachers' room and the principal's
@@ -1278,13 +1298,10 @@ func _dressing() -> void:
 		if (x < -23.5 or x > -15.5) and (x < 20.0 or x > 58.0):
 			_bush(x, 0.35, FENCE_Z - 0.55, _rng.randf_range(0.55, 0.85))
 		x += 2.6
-	for x0 in [-58.0, -45.0]:
-		for i in 6:
-			_bush(x0 + i * 0.9, 0.3, 19.6, 0.6)
 	# Weeds where nobody walks.
 	_weeds(-104.0, -30.0, 19.2, 24.4, 160, 0.01)
-	_weeds(-52.0, -48.0, -34.0, 18.0, 70)
-	_weeds(-71.0, -69.0, -34.0, 12.0, 40)
+	_weeds(-55.0, -52.5, -19.0, 8.0, 50)
+	_weeds(-73.0, -70.5, -19.0, 20.0, 40)
 	_weeds(64.0, 67.6, -34.0, 24.0, 60, 0.012)
 	_weeds(-44.0, -2.0, -88.0, -54.0, 260)
 	_weeds(-103.0, -54.0, -60.0, -38.0, 200)
@@ -1405,7 +1422,7 @@ func _courtyard() -> void:
 		_bush(pot[0], 1.0, pot[1], 0.62, "bougain", 16)
 
 
-## A plain court, as it was before today's coloured surfaces, south-east of the
+## A plain court, as it was before today's coloured surfaces, south-west of the
 ## buildings. Its exact distance and size are assumptions.
 ## A straight painted line on the court.
 func _court_line(a: Vector2, b: Vector2, width := 0.07) -> void:
