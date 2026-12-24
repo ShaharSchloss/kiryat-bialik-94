@@ -102,8 +102,13 @@
     box = document.createElement('div');
     box.id = 'kb-radio';
     box.dir = 'rtl';
-    box.style.cssText = 'position:fixed;top:18%;right:10px;z-index:10;display:none;' +
+    box.style.cssText = 'position:fixed;right:10px;z-index:10;display:none;' +
       'flex-direction:column;gap:8px;align-items:flex-end';
+    // On a wide screen the game's own "repair" button sits from 18% to 26% down
+    // the right edge, so the radio goes below it.
+    var place = document.createElement('style');
+    place.textContent = '#kb-radio{top:18%}@media (orientation: landscape){#kb-radio{top:29%}}';
+    document.head.appendChild(place);
     text = document.createElement('button');
     text.type = 'button';
     text.style.cssText = look;
