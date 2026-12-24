@@ -593,7 +593,7 @@ func _stream() -> void:
 		var length := a.distance_to(b) + 0.6
 		w._b(Vector3(length, 0.02, 5.0), Vector3(mid.x, 0.012, mid.y), "stream", 0, yaw)
 		for turn in [-3.2, 3.2]:
-			var bank := mid + side * turn
+			var bank: Vector2 = mid + side * float(turn)
 			w._b(Vector3(length, 0.45, 1.4), Vector3(bank.x, 0.2, bank.y), "soil", 0, yaw)
 		var n := int(a.distance_to(b) / 7.0)
 		for i in n:
