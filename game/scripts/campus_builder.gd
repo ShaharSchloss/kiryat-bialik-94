@@ -6,8 +6,8 @@ extends "res://scripts/world_builder.gd"
 ## length of the parked cars in the top-down photo (about 0.145 m per pixel).
 ## Nothing is surveyed. Compass, read from a current satellite view: the front
 ## street is Nir Am and lies north-east (+Z); -Z is south-west, -X is south-east,
-## +X is north-west. The sports court is south-west, as a pupil of the time
-## remembers it. Beyond the campus fence and street everything is a placeholder.
+## +X is north-west. The sports ground is south-west; its place is an estimate.
+## Beyond the campus fence and street everything is a placeholder.
 ## Geometry is merged into one mesh per material to keep draw calls low.
 
 const Geo := preload("res://scripts/geo.gd")
@@ -1795,7 +1795,7 @@ func _chain_run(x0: float, x1: float, z0: float, z1: float) -> void:
 
 ## The football pitch, running track and stands, plainer than today's: patchy
 ## grass, one full pitch, concrete steps. South-west of the buildings, long side
-## along HaHagana, where the owner marked it; the 1990s look is from memory.
+## along HaHagana. Its place and its 1990s look are estimates.
 func _stadium() -> void:
 	var c := PITCH
 	_zone = "field|"

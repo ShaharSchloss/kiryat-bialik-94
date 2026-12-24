@@ -102,9 +102,9 @@ const FAR_SIDE := [
 const STREAM := [Vector2(-145.5, -52.0), Vector2(-143.0, 12.0), Vector2(-153.5, 225.0),
 	Vector2(-148.7, 365.8), Vector2(-134.6, 476.0), Vector2(-126.4, 513.0)]
 
-## The small commercial centre behind the long house that faces Nir Am, where the
-## game's owner marked the Casino kiosk. Only that name and place are known; the
-## rest of the row, and how it all looks, is our own design.
+## The small commercial centre behind the long house that faces Nir Am, with the
+## Casino kiosk. Its place is an estimate; the rest of the row, and how it all
+## looks, is our own design.
 const CENTRE := Rect2(17.0, 59.0, 24.0, 5.0)
 ## Paved: the forecourt, and the way to it from Nir Am between the columns.
 const FORECOURT := Rect2(16.0, 52.8, 26.0, 6.2)

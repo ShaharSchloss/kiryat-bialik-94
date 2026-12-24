@@ -423,7 +423,7 @@ func _run() -> void:
 	await _frames(10)
 	_check("pressing again brings another line", main.talk.text != first and not main.talk.text.is_empty())
 	_check("the line is also handed to the voice", not main.talk.spoken.is_empty())
-	# An exchange, such as those kept in talk-archive, still goes turn by turn.
+	# An exchange of two or more turns still goes turn by turn.
 	main.talk._rest = ["שלום.", "מה נשמע?", "הכל טוב."]
 	main.talk._said = 0
 	main.talk._next_turn()
