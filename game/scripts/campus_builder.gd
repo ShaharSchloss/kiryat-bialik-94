@@ -6,7 +6,7 @@ extends "res://scripts/world_builder.gd"
 ## length of the parked cars in the top-down photo (about 0.145 m per pixel).
 ## Nothing is surveyed. Compass, read from a current satellite view: the front
 ## street is Nir Am and lies north-east (+Z); -Z is south-west, -X is south-east,
-## +X is north-west. The sports court is south-east, as a pupil of the time
+## +X is north-west. The sports court is south-west, as a pupil of the time
 ## remembers it. Beyond the campus fence and street everything is a placeholder.
 ## Geometry is merged into one mesh per material to keep draw calls low.
 
@@ -42,7 +42,7 @@ const INSIDE := {
 const Hood := preload("res://scripts/neighbourhood.gd")
 const Basketball := preload("res://scripts/basketball.gd")
 const PITCH := Vector2.ZERO
-const FIELD := Transform3D(Basis(Vector3(0, 0, -1), Vector3.UP, Vector3(1, 0, 0)), Vector3(-145.0, 0, -58.0))
+const FIELD := Transform3D(Basis(Vector3(0, 0, -1), Vector3.UP, Vector3(1, 0, 0)), Vector3(-88.0, 0, -127.0))
 const PITCH_S := 28.5
 const TRACK_IN := 23.0
 const TRACK_OUT := 28.5
@@ -56,16 +56,16 @@ var car_yaw := PI * 0.5
 var map_blocks := [[17.4, 36.3, -31.0, 19.6], [-46.4, -28.6, -31.0, 7.7], [-46.4, -27.0, 7.7, 18.9],
 	[-28.6, -19.9, -27.5, 7.7], [-19.6, 17.4, -30.5, -16.2], [49.0, 63.0, -28.0, 19.6],
 	[36.3, 49.0, -22.0, -18.5], [-68.0, -54.0, -30.0, 12.0],
-	[-110.0, -106.8, -50.0, -18.0], [-110.0, -103.6, -90.0, -54.0]]
+	[-53.0, -49.8, -119.0, -87.0], [-53.0, -46.6, -159.0, -123.0]]
 var map_roads := [[-196.0, 80.0, 29.3, 37.7]]
 var map_fences := [[-196.0, FENCE_Z, -22.6, FENCE_Z], [-16.4, FENCE_Z, 38.0, FENCE_Z], [43.5, FENCE_Z, SIDE_FENCE_X, FENCE_Z],
 	[SIDE_FENCE_X, FENCE_Z, SIDE_FENCE_X, -36.0]]
 ## Named places for the full map: [label, x, z].
 var map_places := [["שער ראשי", -19.5, 24.9], ["שער צפון-מערבי", 40.7, 24.9], ["אופנועים", 52.0, 27.0],
-	["אופניים", 28.0, 27.0], ["מרפסת", -1.0, -23.0], ["חצר", -6.0, 4.0], ["כדורסל", -86.0, -13.0],
+	["אופניים", 28.0, 27.0], ["מרפסת", -1.0, -23.0], ["חצר", -6.0, 4.0], ["כדורסל", -23.0, -113.0],
 	["בניין 200", 27.0, -5.0], ["בניין 100", 56.0, -5.0], ["גשר", 42.6, -24.5], ["חדר מורים והנהלה", 8.0, -19.0], ["ניר עם", -34.0, 33.5],
-	["בניין 400", -61.0, -9.0], ["בית התלמיד", -24.0, -10.0], ["מגרש כדורגל", -145.0, -58.0], ["טריבונה", -103.0, -58.0]]
-var map_court := [-100.0, -72.0, -34.0, 8.0]
+	["בניין 400", -61.0, -9.0], ["בית התלמיד", -24.0, -10.0], ["מגרש כדורגל", -88.0, -127.0], ["טריבונה", -50.0, -127.0]]
+var map_court := [-37.0, -9.0, -134.0, -92.0]
 ## Street names north-east of the school, for the neighbourhood's own map.
 var hood_places := []
 ## Rounded shapes for the maps: [outline, colour], outermost first.
@@ -431,7 +431,7 @@ func set_street_shadows(on: bool) -> void:
 ## Darkening where things stand on the ground, painted once into a top-down map
 ## from the solid shapes. It costs one texture read per pixel at run time.
 func _bake_ground_shade() -> void:
-	var area := Rect2(-200.0, -122.0, 320.0, 610.0)
+	var area := Rect2(-200.0, -200.0, 320.0, 688.0)
 	var cell := 0.4
 	var w := int(area.size.x / cell)
 	var h := int(area.size.y / cell)
@@ -511,7 +511,7 @@ static func _around(whole: Rect2) -> Array[Rect2]:
 
 
 func _ground() -> void:
-	for piece in _around(Rect2(-210, -130, 340, 635)):
+	for piece in _around(Rect2(-210, -200, 340, 705)):
 		_span(piece.position.x, piece.end.x, -1.0, 0.0, piece.position.y, piece.end.y, "soil", 1)
 	# Courtyard, gate path and the passages inside the fences.
 	_span(-28.6, 17.4, 0.0, 0.02, -16.2, FENCE_Z, "herring")
@@ -1286,7 +1286,8 @@ func _dressing() -> void:
 	_weeds(-52.0, -48.0, -34.0, 18.0, 70)
 	_weeds(-71.0, -69.0, -34.0, 12.0, 40)
 	_weeds(64.0, 67.6, -34.0, 24.0, 60, 0.012)
-	_weeds(-103.0, -54.0, -116.0, -38.0, 500)
+	_weeds(-44.0, -2.0, -88.0, -54.0, 260)
+	_weeds(-103.0, -54.0, -60.0, -38.0, 200)
 	_weeds(-103.0, -54.0, 9.0, 18.0, 90)
 	_weeds(-190.0, -176.0, -114.0, 16.0, 260)
 	_weeds(-190.0, -108.0, 3.0, 18.0, 260)
@@ -1426,7 +1427,7 @@ func _court_arc(centre: Vector2, radius: float, from: float, to: float, dashed :
 ## Markings to the FIBA measures of the early 1990s: a 28 x 15 m court, the
 ## trapezoid key and the three-point line at 6.25 m (see basketball.gd).
 func _sports_court() -> void:
-	_span(-100.0, -72.0, 0.0, 0.02, -34.0, 8.0, "asphalt")
+	_span(-37.0, -9.0, 0.0, 0.02, -134.0, -92.0, "asphalt")
 	var centre := Basketball.MID
 	var half := Vector2(Basketball.HALF_WIDTH, Basketball.HALF_LENGTH)
 	var paint := _tool("court_key")
@@ -1480,7 +1481,7 @@ func _sports_court() -> void:
 			var a := TAU * k / 8.0
 			_b(Vector3(0.012, 0.38, 0.012), Vector3(basket.x + cos(a) * 0.17, 2.85, basket.y + sin(a) * 0.17), "frame")
 	# Low chain fence on three sides, open towards the school.
-	for run in [[-100.0, -100.0, -34.0, 8.0], [-100.0, -72.0, -34.0, -34.0], [-100.0, -72.0, 8.0, 8.0]]:
+	for run in [[-37.0, -37.0, -134.0, -92.0], [-9.0, -9.0, -134.0, -92.0], [-37.0, -9.0, -134.0, -134.0]]:
 		var along_x: bool = run[2] == run[3]
 		var from: float = run[0] if along_x else run[2]
 		var to: float = run[1] if along_x else run[3]
@@ -1659,7 +1660,7 @@ func _surroundings() -> void:
 			_cyl(0.34, 1.5, Vector3(hx, h + 1.55, 48.1), "frame")
 		x += 21.0
 	# Flats behind the school and beyond HaGalil street.
-	for row in [[-136.0, -190.0, 0.0, 26.0, 15], [-20.0, 94.0, 1.0, 17.0, 5]]:
+	for row in [[-215.0, -190.0, 0.0, 26.0, 15], [-20.0, 94.0, 1.0, 17.0, 5]]:
 		for n in int(row[4]):
 			var width := 14.0 + (n % 3) * 3.0
 			var h := FLOOR_H * (2 + (n * 7) % 3)
@@ -1680,12 +1681,13 @@ func _surroundings() -> void:
 	_hood.build()
 
 
-## Invisible walls: the campus, the football ground to the south-east and the
-## streets to the north-east.
+## Invisible walls: the campus, the sports ground south-west of it, the open
+## ground to the south-east and the streets to the north-east. [x0, x1, z0, z1]
 func _bounds_walls() -> void:
 	_hood.walls()
-	for wall in [[72.5, 72.5, -36.5, 29.3], [72.5, 83.5, 29.3, 29.3], [-196.0, -99.0, 43.5, 43.5], [-196.0, -196.0, -118.0, 43.5],
-			[-196.0, -60.0, -118.0, -118.0], [-60.0, -60.0, -118.0, -36.5], [-60.0, 72.5, -36.5, -36.5]]:
+	for wall in [[72.5, 72.5, -52.0, 29.3], [72.5, 83.5, 29.3, 29.3], [0.0, 72.5, -52.0, -52.0],
+			[0.0, 0.0, -195.0, -52.0], [-125.0, 0.0, -195.0, -195.0], [-125.0, -125.0, -195.0, -52.0],
+			[-196.0, -125.0, -52.0, -52.0], [-196.0, -196.0, -52.0, 43.5], [-196.0, -99.0, 43.5, 43.5]]:
 		var shape := BoxShape3D.new()
 		shape.size = Vector3(wall[1] - wall[0] + 1.0, 8, wall[3] - wall[2] + 1.0)
 		_solid(shape, Transform3D(Basis(), Vector3((wall[0] + wall[1]) * 0.5, 4, (wall[2] + wall[3]) * 0.5)), 1)
@@ -1773,7 +1775,8 @@ func _chain_run(x0: float, x1: float, z0: float, z1: float) -> void:
 
 
 ## The football pitch, running track and stands, plainer than today's: patchy
-## grass, one full pitch, concrete steps. Its exact place is an assumption.
+## grass, one full pitch, concrete steps. South-west of the buildings, long side
+## along HaHagana, where the owner marked it; the 1990s look is from memory.
 func _stadium() -> void:
 	var c := PITCH
 	_zone = "field|"
@@ -1820,15 +1823,13 @@ func _stadium() -> void:
 	_tribune(-40.0, -8.0, c.y + 35.0, 4)
 	_tribune(-4.0, 32.0, c.y + 35.0, 8)
 	_zone = ""
-	# Fence round the ground and a belt of trees behind the far side.
-	_chain_run(-194.0, -194.0, -117.0, 6.0)
-	_chain_run(-194.0, -103.0, -117.0, -117.0)
-	var z := -112.0
-	while z <= 0.0:
-		_broad_tree(-188.0 + _rng.randf_range(-1.2, 1.2), z, _rng.randf_range(2.6, 3.6))
+	# Fence on the far side and behind the south goal, and a belt of trees there.
+	_chain_run(-122.0, -122.0, -192.0, -62.0)
+	_chain_run(-122.0, -58.0, -192.0, -192.0)
+	var z := -186.0
+	while z <= -66.0:
+		_broad_tree(-127.0 + _rng.randf_range(-1.2, 1.2), z, _rng.randf_range(2.6, 3.6))
 		z += 7.5
-	for x in [-182.0, -168.0, -132.0, -118.0]:
-		_broad_tree(x, 9.0, 2.6)
 	var outlines := []
 	for r in [TRACK_OUT, TRACK_IN]:
 		var outline := PackedVector2Array()

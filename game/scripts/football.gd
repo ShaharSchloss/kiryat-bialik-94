@@ -7,7 +7,7 @@ extends Node3D
 const Character := preload("res://scripts/character.gd")
 
 ## The pitch: centre, half width (along x) and half length (along z).
-const MID := Vector2(-145.0, -58.0)
+const MID := Vector2(-88.0, -127.0)
 const HALF_W := 21.0
 const HALF_L := 36.0
 const GOAL_HALF := 3.66

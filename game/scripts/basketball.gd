@@ -7,7 +7,7 @@ extends Node
 const Character := preload("res://scripts/character.gd")
 
 ## The court, FIBA measures of the period (metres).
-const MID := Vector2(-86.0, -13.0)
+const MID := Vector2(-23.0, -113.0)
 const HALF_WIDTH := 7.5
 const HALF_LENGTH := 14.0
 const RIM_FROM_END := 1.575

@@ -123,7 +123,7 @@ func _run() -> void:
 
 	for view in [["02_courtyard", Vector3(-9, 0.2, 13), -0.45], ["03_main_wing", Vector3(-12, 0.2, -3), -1.57],
 			["04_terrace", Vector3(-3, 0.2, 9), 0.0], ["05_from_street", Vector3(27, 0.2, 33), 0.35],
-			["08_court", Vector3(-73, 0.2, 5), 0.644]]:
+			["08_court", Vector3(-10, 0.2, -95), 0.644]]:
 		player.global_position = view[1]
 		main.camera_rig.yaw = view[2]
 		await _frames(60)
@@ -242,21 +242,20 @@ func _run() -> void:
 	await _shot("26_club_poufs")
 
 	# Out to the football ground: past the court and through the gap in the stands.
-	player.global_position = Vector3(-69.0, 0.2, -35.0)
-	await _walk_route([Vector3(-90.0, 0, -40.0), Vector3(-99.0, 0, -52.0), Vector3(-115.0, 0, -52.0),
-		Vector3(-135.0, 0, -56.0)], 1500)
+	player.global_position = Vector3(-50.0, 0.2, -33.0)
+	await _walk_route([Vector3(-50.0, 0, -60.0), Vector3(-80.0, 0, -90.0), Vector3(-86.0, 0, -100.0)], 1800)
 	_check("walks to the football pitch (x %.1f z %.1f)" % [player.global_position.x, player.global_position.z],
-		player.global_position.x < -127.0)
+		absf(player.global_position.x + 88.0) < 21.0 and player.global_position.z < -91.0)
 	main.camera_rig.yaw = 0.0
 	await _frames(40)
 	await _shot("27_pitch")
-	player.global_position = Vector3(-116.0, 0.2, -70.0)
-	await _walk_route([Vector3(-104.6, 0, -70.0)], 700)
+	player.global_position = Vector3(-59.0, 0.2, -139.0)
+	await _walk_route([Vector3(-47.6, 0, -139.0)], 700)
 	_check("climbs the stand (y %.2f)" % player.global_position.y, player.global_position.y > 2.6)
 	main.camera_rig.yaw = PI * 0.62
 	await _frames(40)
 	await _shot("28_tribune_top")
-	player.global_position = Vector3(-114.0, 0.2, -20.0)
+	player.global_position = Vector3(-57.0, 0.2, -89.0)
 	main.camera_rig.yaw = PI * 0.12
 	await _frames(40)
 	await _shot("29_tribune_side")
@@ -504,7 +503,7 @@ func _run() -> void:
 	rig.zoom = 1.0
 
 	# Basketball: walking onto the court gets a pass, the button shoots.
-	player.global_position = Vector3(-86.0, 0.2, -20.0)
+	player.global_position = Vector3(-23.0, 0.2, -120.0)
 	player.rotation.y = 0.0
 	main.camera_rig.yaw = 0.0
 	await _frames(20)
@@ -522,7 +521,7 @@ func _run() -> void:
 	# A close shot goes in more often than not.
 	for n in 12:
 		main.game.holding = true
-		player.global_position = Vector3(-86.0, 0.2, -24.0)
+		player.global_position = Vector3(-23.0, 0.2, -124.0)
 		player.rotation.y = 0.0
 		await _frames(2)
 		main.game.holding = true
@@ -533,7 +532,7 @@ func _run() -> void:
 	_check("scores a basket", main.game.score[1] > 0)
 
 	# Football: the same on the pitch, towards a goal with a keeper in it.
-	player.global_position = Vector3(-145.0, 0.2, -34.0)
+	player.global_position = Vector3(-88.0, 0.2, -103.0)
 	player.rotation.y = PI
 	main.camera_rig.yaw = PI
 	await _frames(30)
@@ -545,7 +544,7 @@ func _run() -> void:
 	_check("gets the football", main.game.holding)
 	await _shot("38_football")
 	for n in 12:
-		player.global_position = Vector3(-145.0, 0.2, -31.0)
+		player.global_position = Vector3(-88.0, 0.2, -100.0)
 		player.rotation.y = PI
 		main.game.holding = true
 		await _frames(2)
@@ -564,8 +563,8 @@ func _run() -> void:
 	cam.fov = 55.0
 	root.add_child(cam)
 	cam.far = 900.0
-	cam.global_position = Vector3(-62, 190, 40)
-	cam.look_at(Vector3(-62, 0, -38))
+	cam.global_position = Vector3(-42, 265, 40)
+	cam.look_at(Vector3(-42, 0, -70))
 	cam.make_current()
 	await _frames(5)
 	await _shot("06_overview")
@@ -711,13 +710,13 @@ func _tap(at: Vector2) -> void:
 func _one_on_one() -> void:
 	var player: CharacterBody3D = main.player
 	var ball: Node = main.match_ball
-	_check("three points only beyond the arc", Basketball.beyond_arc(Vector3(-86.0, 0, -8.0), 1)
-		and not Basketball.beyond_arc(Vector3(-86.0, 0, -5.0), 1) and Basketball.beyond_arc(Vector3(-79.4, 0, 0.5), 1)
-		and not Basketball.beyond_arc(Vector3(-80.0, 0, 0.5), 1))
+	_check("three points only beyond the arc", Basketball.beyond_arc(Vector3(-23.0, 0, -108.0), 1)
+		and not Basketball.beyond_arc(Vector3(-23.0, 0, -105.0), 1) and Basketball.beyond_arc(Vector3(-16.4, 0, -99.5), 1)
+		and not Basketball.beyond_arc(Vector3(-17.0, 0, -99.5), 1))
 	_check("a shot released at the top of the jump is steadier",
 		Basketball.spread_of(6.0, 0.35, 0.0, false) < Basketball.spread_of(6.0, 0.7, 0.0, false)
 		and Basketball.spread_of(6.0, 0.35, 0.0, false) < Basketball.spread_of(6.0, 0.35, 1.0, false))
-	player.global_position = Vector3(-86.0, 0.2, -5.0)
+	player.global_position = Vector3(-23.0, 0.2, -105.0)
 	await _frames(30)
 	_check("a match is offered on the court", main.controls._match_label == "1 על 1")
 	_tap(main.controls._match_rect().get_center())
@@ -747,7 +746,7 @@ func _one_on_one() -> void:
 	ball.restart()
 	ball._next_attack = 1
 	ball._check_ball()
-	player.global_position = Vector3(-80.0, 0.2, -12.0)
+	player.global_position = Vector3(-17.0, 0.2, -112.0)
 	for i in _ticks(1200):
 		await physics_frame
 		if ball.score[1] > 0:
@@ -958,7 +957,7 @@ func _five_a_side() -> void:
 	main.streets.pause(true)
 	if main.driving:
 		main.toggle_car()
-	player.global_position = Vector3(-145.0, 0.2, -50.0)
+	player.global_position = Vector3(-88.0, 0.2, -119.0)
 	await _frames(30)
 	_check("a match is offered on the pitch", main.controls._match_label == "5 על 5")
 	var button: Vector2 = main.controls._match_rect().get_center()
@@ -985,11 +984,11 @@ func _five_a_side() -> void:
 	football.restart()
 	await _frames(2)
 	var shooter: int = football.controlled
-	football.men[shooter].node.position = Vector3(-145.0, 0, -82.0)
+	football.men[shooter].node.position = Vector3(-88.0, 0, -151.0)
 	football.men[shooter].node.rotation.y = 0.0
 	for j in 10:
 		if j != shooter and j != 5:
-			football.men[j].node.position = Vector3(-135.0 + j, 0, -30.0)
+			football.men[j].node.position = Vector3(-78.0 + j, 0, -99.0)
 	await _frames(1)
 	football.press("בעיטה", Vector2.ZERO)
 	for i in _ticks(40):
@@ -1009,9 +1008,9 @@ func _five_a_side() -> void:
 	football._kickoff(0)
 	await _frames(1)
 	football.owner_of_ball = -1
-	football._pos = Vector3(-145.0, 0.3, -93.8)
+	football._pos = Vector3(-88.0, 0.3, -162.8)
 	football._vel = Vector3(0, 0, -20.0)
-	football.men[5].node.position = Vector3(-135.0, 0, -90.0)
+	football.men[5].node.position = Vector3(-78.0, 0, -159.0)
 	football._no_catch[5] = 1.0
 	var goals: int = football.score[0]
 	for i in _ticks(4):
@@ -1026,7 +1025,7 @@ func _five_a_side() -> void:
 	_touch(2, button, false)
 	await _frames(20)
 	_check("leaving gives you back your own legs", not football.active and player.visible
-		and player.global_position.distance_to(Vector3(-145.0, 0.0, -50.0)) < 1.0)
+		and player.global_position.distance_to(Vector3(-88.0, 0.0, -119.0)) < 1.0)
 
 
 ## Taking a car or a motorbike out of the traffic.

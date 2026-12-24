@@ -217,7 +217,7 @@ func build() -> void:
 		"face": 8, "height": 1.03, "width": 1.14, "hair_style": 10, "skin": SKINS[3],"shirt": Color(0.42, 0.52, 0.66), "pants": Color(0.10, 0.11, 0.16),
 		"hair": Color(0.35, 0.34, 0.33), "bag": null, "top": 1, "bottom": 1, })
 	guard.kind = "guard"
-	_players = [_stand(Vector3(-90, 0, -16), Vector3(-82, 0, -9)), _stand(Vector3(-82, 0, -9), Vector3(-90, 0, -16))]
+	_players = [_stand(Vector3(-27, 0, -116), Vector3(-19, 0, -109)), _stand(Vector3(-19, 0, -109), Vector3(-27, 0, -116))]
 	# The football ground: runners on the track, a kick-about and a few on the stands.
 	# Positions are given in the field's own frame and turned with it.
 	var f := func(x: float, z: float, y := 0.0) -> Vector3: return CampusBuilder.FIELD * Vector3(x, y, z)

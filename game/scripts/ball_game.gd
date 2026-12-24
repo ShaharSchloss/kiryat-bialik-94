@@ -9,12 +9,12 @@ const FOOTBALL := 0
 const BASKETBALL := 1
 const GRAVITY := 11.0
 ## Walk-in areas [x0, x1, z0, z1]; the ball stays inside them.
-const AREAS := [[-168.0, -122.0, -97.0, -19.0], [-99.5, -72.5, -33.5, 7.5]]
+const AREAS := [[-111.0, -65.0, -166.0, -88.0], [-36.5, -9.5, -133.5, -92.5]]
 const RADIUS := [0.14, 0.13]
-const HOOPS := [Vector3(-86.0, 3.05, -25.425), Vector3(-86.0, 3.05, -0.575)]
-## Goal mouths: z of the line, and which way is into the net. Centred on x -145.
-const GOALS := [[-94.0, -1.0], [-22.0, 1.0]]
-const GOAL_X := -145.0
+const HOOPS := [Vector3(-23.0, 3.05, -125.425), Vector3(-23.0, 3.05, -100.575)]
+## Goal mouths: z of the line, and which way is into the net. Centred on x -88.
+const GOALS := [[-163.0, -1.0], [-91.0, 1.0]]
+const GOAL_X := -88.0
 const GOAL_HALF := 3.66
 
 var students: Node3D
@@ -318,14 +318,14 @@ func _move_students(at: Vector3, delta: float) -> void:
 	var loose := not holding and _carrier < 0
 	if sport == FOOTBALL:
 		# One keeps the goal nearer to the player, one fetches and passes.
-		_keeper_goal = 0 if at.z < -58.0 else 1
+		_keeper_goal = 0 if at.z < -127.0 else 1
 		var goal: Array = GOALS[_keeper_goal]
 		var post := Vector3(clampf(_pos.x, GOAL_X - 2.8, GOAL_X + 2.8), 0.0, goal[0] - goal[1] * 0.7)
 		var far: bool = (_pair[1].root.position as Vector3).distance_to(post) > 8.0
 		_walk_to(1, post, 7.0 if far else 3.1, _pos, delta)
 		var slow := Vector2(_vel.x, _vel.z).length() < 6.0
 		var fetch: bool = loose and slow and at.distance_to(_pos) > 4.0
-		var spot := Vector3(clampf(at.x + 7.0 * (1.0 if at.x < GOAL_X else -1.0), -164.0, -126.0), 0.0, at.z)
+		var spot := Vector3(clampf(at.x + 7.0 * (1.0 if at.x < GOAL_X else -1.0), -107.0, -69.0), 0.0, at.z)
 		if _carrier == 1:  # the keeper throws it out after a goal
 			spot = (_pair[0].root as Node3D).position
 		_walk_to(0, _pos if fetch else spot, 5.2 if fetch else 3.0, at, delta)
@@ -338,7 +338,7 @@ func _move_students(at: Vector3, delta: float) -> void:
 		var fetch: bool = loose and _pos.y < 1.3 and Vector2(_vel.x, _vel.z).length() < 6.0 and at.distance_to(_pos) > 3.0
 		for i in 2:
 			var side := -1.0 if i == 0 else 1.0
-			var spot := Vector3(clampf(-86.0 + side * 5.0, -98.0, -74.0), 0.0, clampf(at.z + side * 3.0, -30.0, 4.0))
+			var spot := Vector3(clampf(-23.0 + side * 5.0, -35.0, -11.0), 0.0, clampf(at.z + side * 3.0, -130.0, -96.0))
 			var chase := fetch and i == nearest
 			_walk_to(i, _pos if chase else spot, 4.6 if chase else 2.6, at, delta)
 			if chase and (_pair[i].root.position as Vector3).distance_to(Vector3(_pos.x, 0.0, _pos.z)) < 0.7:

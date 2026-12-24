@@ -583,7 +583,7 @@ func _full_map() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.72))
 	# Two sheets: the school, or the streets when you are out in them.
 	var out := in_hood()
-	var world := Rect2(-101.0, 22.0, 190.0, 448.0) if out else Rect2(-198.0, -120.0, 282.0, 166.0)
+	var world := Rect2(-101.0, 22.0, 190.0, 448.0) if out else Rect2(-198.0, -196.0, 282.0, 242.0)
 	var zoom := minf(size.x * 0.92 / world.size.x, size.y * 0.80 / world.size.y)
 	var origin := size * 0.5 - world.get_center() * zoom
 	var to_screen := func(p: Vector2) -> Vector2: return origin + p * zoom
