@@ -3,6 +3,7 @@ extends Node3D
 ## in small groups, two pass a ball on the court. No physics, so they are cheap.
 
 const Character := preload("res://scripts/character.gd")
+const Neighbourhood := preload("res://scripts/neighbourhood.gd")
 const CampusBuilder := preload("res://scripts/campus_builder.gd")
 
 var _people: Array = []
@@ -263,11 +264,21 @@ func build() -> void:
 	orange.albedo_color = Color(0.85, 0.38, 0.06)
 	_ball.material_override = orange
 	add_child(_ball)
-	# Behind the counter of the Casino kiosk. Added last, so that the others keep
-	# the looks they had.
-	var seller := _stand(Vector3(CampusBuilder.KIOSK.x, 0, CampusBuilder.KIOSK.y), Vector3(CampusBuilder.KIOSK.x, 0, 60),
-		_teacher_look(false, Color(0.45, 0.44, 0.43), 10, Color(0.82, 0.78, 0.66), 0, false))
-	seller.kind = "kiosk"
+	# At the commercial centre: the kiosk, the pizza place and the cassette shop
+	# each have someone serving, and someone looks at the shoes. Added last, so
+	# that the others keep the looks they had.
+	for trade in [["kiosk", Neighbourhood.KIOSK, Color(0.45, 0.44, 0.43), 10, Color(0.82, 0.78, 0.66)],
+			["pizza", Neighbourhood.PIZZA, Color(0.10, 0.07, 0.05), 1, Color(0.86, 0.85, 0.80)],
+			["video", Neighbourhood.VIDEO, Color(0.22, 0.13, 0.07), 0, Color(0.18, 0.45, 0.28)]]:
+		var at: Vector2 = trade[1]
+		var seller := _stand(Vector3(at.x, 0, at.y), Vector3(at.x, 0, 0), _teacher_look(false, trade[2], trade[3], trade[4], 0, false))
+		seller.kind = trade[0]
+	var girl := _look()
+	while not (girl.female and girl.skirt):
+		girl = _look()
+	var shopper := _stand(Vector3(Neighbourhood.AT_WINDOW.x, 0, Neighbourhood.AT_WINDOW.y),
+		Vector3(Neighbourhood.AT_WINDOW.x, 0, 90), girl)
+	shopper.kind = "window"
 
 
 ## Sit someone on a seat: `spot` is on the floor under it, `top` is the seat's

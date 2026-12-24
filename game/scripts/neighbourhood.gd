@@ -83,6 +83,19 @@ const BACKDROP := [
 const BEYOND_GOLAN := [[24.0, 454.0, 70.0, 10.0, 3, 0.112], [45.0, 470.0, 36.0, 10.0, 4, 0.112],
 	[-17.0, 481.0, 46.0, 12.0, 3, 0.15], [-64.0, 484.0, 34.0, 22.0, 3, 0.15]]
 
+## The small commercial centre behind the long house that faces Nir Am, where the
+## game's owner marked the Casino kiosk. Only that name and place are known; the
+## rest of the row, and how it all looks, is our own design.
+const CENTRE := Rect2(17.0, 59.0, 24.0, 5.0)
+## Paved: the forecourt, and the way to it from Nir Am between the columns.
+const FORECOURT := Rect2(16.0, 52.8, 26.0, 6.2)
+const WAY_IN := Rect2(36.5, 39.6, 2.6, 13.2)
+## Where people stand (x, z): three behind their counters, one at the shoe window.
+const KIOSK := Vector2(29.0, 59.85)
+const PIZZA := Vector2(33.8, 59.85)
+const VIDEO := Vector2(24.2, 59.85)
+const AT_WINDOW := Vector2(38.6, 58.3)
+
 const TINTS := [Color(1.0, 0.98, 0.93), Color(1.0, 0.89, 0.72), Color(0.99, 0.84, 0.77),
 	Color(0.88, 0.93, 0.96), Color(0.92, 0.95, 0.84), Color(1.0, 0.93, 0.83)]
 const STOREY := 3.0
@@ -119,6 +132,8 @@ func build() -> void:
 	for i in BUILDINGS.size():
 		_house(i)
 		_yard(i)
+	_rects.append(CENTRE)
+	_centre()
 	_backdrop()
 	_trees()
 	_furniture()
@@ -535,7 +550,8 @@ func _shell(frame: Transform3D, yaw: float, length: float, depth: float, floors:
 # ---------------------------------------------------------------- planting and fittings
 
 func _clear(p: Vector2, room: float) -> bool:
-	return not on_street(p, room) and not _in_building(p, room)
+	return not on_street(p, room) and not _in_building(p, room) \
+		and not FORECOURT.grow(room).has_point(p) and not WAY_IN.grow(room * 0.5).has_point(p)
 
 
 func _in_backdrop(p: Vector2) -> bool:
@@ -616,6 +632,112 @@ func _furniture() -> void:
 			"yaw": parked[i][2], "id": 40 + i})
 
 
+# ---------------------------------------------------------------- the commercial centre
+
+## Five units in a low row, open to the south (towards Nir Am).
+func _centre() -> void:
+	_chunk(CENTRE.get_center().y)
+	var x0 := CENTRE.position.x
+	var x1 := CENTRE.end.x
+	var front := CENTRE.position.y
+	var back := CENTRE.end.y
+	for paved in [FORECOURT, WAY_IN]:
+		var mid: Vector2 = paved.get_center()
+		w._b(Vector3(paved.size.x, 0.03, paved.size.y), Vector3(mid.x, 0.008, mid.y), "pavers")
+	# Back wall, the walls between the units, and the flat roof that shades the front.
+	w._span(x0, x1, 0, 3.0, back - 0.15, back, "cream", 1)
+	var wide := (x1 - x0) / 5.0
+	for i in 6:
+		var x := x0 + i * wide
+		w._span(x - 0.1, x + 0.1, 0, 3.0, front, back - 0.15, "cream", 1)
+	w._span(x0 - 0.2, x1 + 0.2, 3.0, 3.2, front - 0.8, back + 0.2, "concrete")
+	w._span(x0 - 0.2, x1 + 0.2, 3.2, 3.55, front - 0.8, front - 0.65, "cream_dark")
+	var names := ["מספרה", "קלטות ווידאו", "קיוסק הקזינו", "פיצה", "נעליים"]
+	var boards := ["sign_dark", "sign_dark", "sign_blue", "sign_dark", "sign_dark"]
+	for i in 5:
+		var mid := x0 + (i + 0.5) * wide
+		w._b(Vector3(wide - 0.5, 0.5, 0.08), Vector3(mid, 2.68, front - 0.05), boards[i])
+		w._label(names[i], Vector3(mid, 2.68, front - 0.11), PI, 0.34)
+		w._shadow(mid, front + 0.5, wide, 2.4)
+	_counter(x0 + 1.5 * wide, front, wide, ["sign_dark", "car_red", "frame"])
+	_counter(x0 + 2.5 * wide, front, wide, ["flower", "teal", "awning", "cream_dark"])
+	_counter(x0 + 3.5 * wide, front, wide, [])
+	_barber(x0 + 0.5 * wide, front, wide)
+	_window(x0 + 4.5 * wide, front, wide)
+	_bench(KIOSK.x - 3.2, FORECOURT.position.y + 1.5)
+	# A post by the pavement, so that the way in can be found from the street.
+	var post := Vector2(WAY_IN.end.x + 0.5, WAY_IN.position.y + 0.3)
+	w._cyl(0.06, 2.5, Vector3(post.x, 1.25, post.y), "teal", w.FENCE_LAYER)
+	w._b(Vector3(1.7, 0.45, 0.07), Vector3(post.x, 2.55, post.y), "sign_dark")
+	w._label("מרכז מסחרי", Vector3(post.x, 2.55, post.y - 0.05), PI, 0.28)
+	w._label("מרכז מסחרי", Vector3(post.x, 2.55, post.y + 0.05), 0.0, 0.28)
+
+
+## A counter open to the front. With `goods` it has shelves of packets behind the
+## one serving; without, it is the pizza oven.
+func _counter(x: float, front: float, wide: float, goods: Array) -> void:
+	var half := wide * 0.5 - 0.1
+	w._span(x - half, x + half, 0, 1.02, front, front + 0.25, "cream_dark", 1)
+	w._span(x - half, x + half, 1.02, 1.08, front - 0.08, front + 0.33, "frame")
+	var wall := front + 2.0
+	w._span(x - half, x + half, 0, 3.0, wall, wall + 0.12, "int_wall", 1)
+	if goods.is_empty():
+		w._span(x - 1.0, x + 1.0, 0, 1.7, wall - 0.65, wall, "terracotta", 1)
+		w._b(Vector3(0.8, 0.45, 0.06), Vector3(x, 1.2, wall - 0.67), "sign_dark")
+		for i in 3:
+			w._cyl(0.22, 0.04, Vector3(x - 0.9 + i * 0.55, 1.11, front + 0.12), "terracotta", 0, -1.0, 10)
+		return
+	for h in [1.0, 1.45, 1.9]:
+		w._span(x - half, x + half, h, h + 0.05, wall - 0.22, wall, "frame")
+		for i in 15:
+			w._b(Vector3(0.17, 0.3 - 0.06 * (i % 2), 0.14), Vector3(x - half + 0.2 + i * (half * 2 - 0.4) / 14.0,
+				h + 0.2 - 0.03 * (i % 2), wall - 0.11), goods[(i + int(h * 2)) % goods.size()])
+	for i in 4:
+		w._cyl(0.05, 0.3, Vector3(x - half + 0.25 + i * 0.17, 1.23, front + 0.12), "teal" if i % 2 == 0 else "flower")
+		w._cyl(0.09, 0.18, Vector3(x + 0.7 + i * 0.22, 1.17, front + 0.12), "flower" if i % 2 == 0 else "awning")
+
+
+## A shoe shop's window with pairs on two steps.
+func _window(x: float, front: float, wide: float) -> void:
+	var half := wide * 0.5 - 0.1
+	w._span(x - half, x + half, 0, 0.55, front, front + 0.9, "cream_dark", 1)
+	w._span(x - half, x + half, 0.55, 0.95, front + 0.5, front + 0.9, "cream_dark")
+	var leathers := ["sign_dark", "terracotta", "frame", "car_red", "sign_dark", "awning"]
+	for row in 2:
+		for i in 5:
+			var y := 0.55 + row * 0.4
+			for side in [-0.11, 0.11]:
+				w._b(Vector3(0.16, 0.16, 0.34), Vector3(x - half + 0.45 + i * (half * 2 - 0.9) / 4.0 + side, y + 0.08,
+					front + 0.25 + row * 0.45), leathers[(i + row * 3) % leathers.size()])
+	for edge in [-half, -half / 3.0, half / 3.0, half]:
+		w._span(x + edge - 0.03, x + edge + 0.03, 0.55, 2.4, front - 0.02, front + 0.04, "frame")
+	w._span(x - half, x + half, 2.4, 3.0, front, front + 0.1, "cream", 1)
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(half * 2, 2.4, 0.1)
+	w._solid(shape, Transform3D(Basis(), Vector3(x, 1.2, front)), 1)
+
+
+## The barber's: a shut glass front and the striped pole.
+func _barber(x: float, front: float, wide: float) -> void:
+	var half := wide * 0.5 - 0.1
+	w._span(x - half, x + half, 0, 2.4, front + 0.3, front + 0.36, "glass", 1)
+	w._span(x - half, x + half, 2.4, 3.0, front + 0.25, front + 0.4, "cream", 1)
+	for edge in [-half, -0.55, 0.55, half]:
+		w._span(x + edge - 0.04, x + edge + 0.04, 0, 2.4, front + 0.26, front + 0.32, "frame")
+	for i in 8:
+		w._cyl(0.09, 0.12, Vector3(x + half - 0.25, 1.1 + i * 0.12, front + 0.02), ["car_red", "frame", "awning", "frame"][i % 4])
+
+
+func _bench(x: float, z: float) -> void:
+	w._span(x - 0.9, x + 0.9, 0.42, 0.5, z - 0.25, z + 0.25, "wood")
+	w._span(x - 0.9, x + 0.9, 0.62, 0.95, z - 0.3, z - 0.24, "wood")
+	for side in [-0.75, 0.75]:
+		w._span(x + side - 0.04, x + side + 0.04, 0, 0.62, z - 0.3, z + 0.2, "fence")
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(1.8, 0.7, 0.55)
+	w._solid(shape, Transform3D(Basis(), Vector3(x, 0.35, z)), w.FENCE_LAYER)
+
+
 # ---------------------------------------------------------------- walls and maps
 
 ## Invisible walls round the streets: west of HaGalil, east of HaHagana and
@@ -642,8 +764,11 @@ func _map_data() -> void:
 			w.map_roads.append(_band(street[1][k], street[1][k + 1], street[2]))
 	for path in PATHS:
 		w.map_roads.append(_band(path[0], path[1], 2.0))
+	w.map_roads.append(_band(Vector2(WAY_IN.get_center().x, WAY_IN.position.y),
+		Vector2(WAY_IN.get_center().x, FORECOURT.get_center().y), WAY_IN.size.x))
 	for rect in _rects:
 		w.map_blocks.append([rect.position.x, rect.end.x, rect.position.y, rect.end.y])
 	for label in [["חרמון", -9.0, 205.0], ["הגליל", 74.0, 235.0], ["ההגנה", -88.0, 185.0], ["כרמל", 34.0, 115.0],
-			["עצמון", -50.0, 255.0], ["גולן", 30.0, 440.0], ["אורט", -10.0, 33.5]]:
+			["עצמון", -50.0, 255.0], ["גולן", 30.0, 440.0], ["אורט", -10.0, 33.5],
+			["קיוסק הקזינו", KIOSK.x, KIOSK.y]]:
 		w.hood_places.append(label)

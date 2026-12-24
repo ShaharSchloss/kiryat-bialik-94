@@ -433,7 +433,7 @@ func _run() -> void:
 				if said == line or said.contains("{") or said.contains("|"):
 					unread.append(line)
 	_check("all %d lines have their voweled reading text %s" % [spoken_lines, unread.slice(0, 2)],
-		spoken_lines == 146 and unread.is_empty())
+		spoken_lines == 149 and unread.is_empty())
 	var silent: Array = []
 	for i in main.students._people.size():
 		var who: Dictionary = main.students._people[i]
@@ -809,19 +809,32 @@ func _living_streets() -> void:
 	var gap: float = lane_car.node.position.z - player.global_position.z
 	_check("a car waits for someone in the road (%.1f m, %.1f m/s)" % [gap, lane_car.speed], gap > 2.0 and lane_car.speed < 0.3)
 
-	# The Casino kiosk by the fence, and the one behind its counter.
-	var kiosk := CampusBuilder.KIOSK
-	player.global_position = Vector3(kiosk.x, 0.2, kiosk.y + 1.7)
-	main.camera_rig.yaw = 0.0
-	await _frames(40)
-	var seller: int = main._listener
-	_check("the kiosk's seller can be spoken to", seller >= 0 and main.students.kind_of(seller) == "kiosk")
-	main.act()
-	await _frames(10)
-	_check("and speaks of the kiosk's lines (%s)" % main.talk.text,
-		main.talk.speaker == seller and main.talk._groups["kiosk m"].has(main.talk.text))
-	await _shot("57_kiosk")
-	main.talk.stop()
+	# The commercial centre behind the house on Nir Am: walked to from the street
+	# between the columns, then the kiosk and its neighbours.
+	var way := Hood.WAY_IN.get_center().x
+	player.global_position = Vector3(way, 0.2, 38.8)
+	main.camera_rig.yaw = PI
+	await _frames(20)
+	await _walk_route([Vector3(way, 0, 56.6), Vector3(Hood.KIOSK.x, 0, 56.8), Vector3(Hood.KIOSK.x, 0, 58.3)])
+	var off := Vector2(player.global_position.x, player.global_position.z).distance_to(Vector2(Hood.KIOSK.x, 58.3))
+	_check("the kiosk can be walked to from Nir Am (%.1f m short)" % off, off < 0.9)
+	for trade in [["kiosk", Hood.KIOSK], ["pizza", Hood.PIZZA], ["video", Hood.VIDEO], ["window", Hood.AT_WINDOW]]:
+		var at: Vector2 = trade[1]
+		player.global_position = Vector3(at.x + (1.0 if trade[0] == "window" else 0.0), 0.2, at.y - (0.2 if trade[0] == "window" else 1.5))
+		main.camera_rig.yaw = PI
+		await _frames(40)
+		var one: int = main._listener
+		var found: bool = one >= 0 and main.students.kind_of(one) == trade[0]
+		_check("at the centre the %s can be spoken to" % trade[0], found)
+		if found:
+			main.act()
+			await _frames(10)
+			var group: String = trade[0] + (" f" if main.students.female_of(one) else " m")
+			_check("and says one of its own lines (%s)" % main.talk.text, main.talk._groups[group].has(main.talk.text))
+			if trade[0] == "kiosk":
+				await _shot("57_kiosk")
+			main.talk.stop()
+			await _frames(2)
 
 	# Passers-by can be spoken to.
 	var walker: Dictionary = streets.walkers[1]

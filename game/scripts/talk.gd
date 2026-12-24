@@ -20,7 +20,8 @@ const OUTSIDE_Z := 25.0
 ## A group is named with " m" or " f" for the voice it was written for, or
 ## without either when anyone can say it.
 const INSIDE_TALK := {"student": ["school"], "teacher": ["teacher", "grown"], "guard": ["gate", "grown"],
-	"neighbour": ["grown"], "kiosk": ["kiosk"]}
+	"neighbour": ["grown"],
+	"kiosk": ["kiosk"], "pizza": ["pizza"], "video": ["video"], "window": ["window"]}
 const STREET_TALK := {"student": ["street", "street", "school"]}
 
 var students: Node3D
