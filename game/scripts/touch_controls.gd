@@ -647,7 +647,7 @@ func _full_map() -> void:
 	for place in (hood_places if out else places):
 		_centered(place[0], to_screen.call(Vector2(place[1], place[2])), font, Color(1.0, 0.95, 0.75))
 	_arrow(to_screen.call(_player_at), Vector2(-sin(_player_heading), -cos(_player_heading)), 15.0)
-	var floor_name: String = ["קומת קרקע", "קומה א׳ / מרפסת", "קומה ב׳", "קומה ג׳"][clampi(roundi(_player_height / 3.4), 0, 3)]
+	var floor_name: String = ["קומת קרקע", "קומה א’ / מרפסת", "קומה ב’", "קומה ג’"][clampi(roundi(_player_height / 3.4), 0, 3)]
 	_centered("מפת השכונה  ·  נגיעה לסגירה" if out else "מפת הקמפוס  ·  %s  ·  נגיעה לסגירה" % floor_name,
 		Vector2(size.x * 0.5, 62.0), 28)
 	if out:

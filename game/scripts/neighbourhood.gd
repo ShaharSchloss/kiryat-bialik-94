@@ -40,8 +40,8 @@ const NIR_AM := [Vector2(-77.7, 33.5), Vector2(80.0, 33.5)]
 ## Street signs: [text, x, z]
 const SIGNS := [["חרמון", 0.6, 39.6], ["ההגנה", -72.6, 39.6], ["הגליל", 71.8, 39.6],
 	["כרמל", 2.3, 106.4], ["כרמל", 73.0, 104.8], ["עצמון", -6.4, 242.9], ["עצמון", -70.4, 244.4],
-	["גולן", 76.0, 413.0], ["גולן", 9.0, 423.5], ["סמ׳ כרמל", -8.5, 118.6],
-	["סמ׳ כנען", -32.2, 126.5], ["סמ׳ גלבוע", -58.2, 126.5]]
+	["גולן", 76.0, 413.0], ["גולן", 9.0, 423.5], ["סמ’ כרמל", -8.5, 118.6],
+	["סמ’ כנען", -32.2, 126.5], ["סמ’ גלבוע", -58.2, 126.5]]
 
 ## [s0, s1, d0, d1, floors, kind]; "block" shutters and balconies, "stilts" the
 ## same raised on columns, "house" a small one with a tiled roof.
@@ -184,7 +184,9 @@ func _materials() -> void:
 		m.vertex_color_use_as_albedo = true
 		m.vertex_color_is_srgb = true
 		w._mats[name] = m
-	w._mats["lawn"] = w._image("turf", 3.4, 1.0, Color(0.72, 0.98, 0.56))
+	# This picture holds two stretches of wall side by side.
+	w._mats["hood_front"].uv1_scale = Vector3(0.5, 1.0, 1.0)
+	w._mats["lawn"] = w._image("turf", 3.4, 1.0, Color(0.80, 0.86, 0.60))
 	var tiles: StandardMaterial3D = w._decal("roof_tile", 0.85)
 	tiles.cull_mode = BaseMaterial3D.CULL_DISABLED
 	w._mats["roof_tile"] = tiles

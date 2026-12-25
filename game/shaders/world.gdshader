@@ -30,11 +30,11 @@ void fragment() {
 	if (flat_face) {
 		if (wnormal.y > 0.0 && wpos.y < 0.6) {
 			float shade = texture(ao_tex, (wpos.xz - ao_rect.xy) / ao_rect.zw).r;
-			col *= mix(vec3(1.0), vec3(0.44, 0.40, 0.42), shade);
+			col *= mix(vec3(1.0), vec3(0.36, 0.36, 0.40), shade);
 		}
 	} else {
 		float low = 1.0 - smoothstep(0.0, 0.9, wpos.y);
-		col = mix(col, col * vec3(0.70, 0.60, 0.48), low * 0.7 * grime);
+		col = mix(col, col * vec3(0.62, 0.56, 0.48), low * 0.8 * grime);
 		col *= mix(0.68, 1.0, smoothstep(0.0, 2.6, wpos.y));
 		float streak = texture(macro_tex, vec2(uv.x * 0.55, uv.y * 0.035)).r;
 		col *= 1.0 - smoothstep(0.42, 0.75, streak) * 0.22 * grime;

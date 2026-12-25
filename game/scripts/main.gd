@@ -244,8 +244,8 @@ func _leave_out_the_unseen(delta: float) -> void:
 func _vignette() -> TextureRect:
 	var fade := Gradient.new()
 	fade.offsets = PackedFloat32Array([0.0, 0.62, 1.0])
-	fade.colors = PackedColorArray([Color(0.10, 0.04, 0.06, 0.0), Color(0.10, 0.04, 0.06, 0.0),
-		Color(0.10, 0.04, 0.06, 0.40)])
+	fade.colors = PackedColorArray([Color(0.03, 0.05, 0.09, 0.0), Color(0.03, 0.05, 0.09, 0.0),
+		Color(0.03, 0.05, 0.09, 0.24)])
 	var texture := GradientTexture2D.new()
 	texture.gradient = fade
 	texture.fill = GradientTexture2D.FILL_RADIAL

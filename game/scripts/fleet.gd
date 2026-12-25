@@ -11,6 +11,8 @@ const NEAR := 22.0  # beyond this the light version is drawn
 const PLATES := {"saloon": "94-214-06", "wagon": "94-587-31", "hatch": "61-330-27", "pickup": "94-761-18"}
 const SHIRTS := [Color(0.10, 0.19, 0.34), Color(0.55, 0.50, 0.40), Color(0.30, 0.07, 0.07), Color(0.12, 0.24, 0.15)]
 
+## The painted, rounded vehicles of fleet4.gd in place of these.
+static var painted := true
 static var _cache := {}
 static var _mats := {}
 ## How many shapes have been built so far (vehicles.gd spreads the work out).
@@ -21,6 +23,19 @@ static func materials() -> Dictionary:
 	if _mats.is_empty():
 		_mats = Cars.materials()
 	return _mats
+
+
+static func _four() -> GDScript:
+	return load("res://scripts/fleet4.gd")
+
+
+static func wheel_key() -> String:
+	return "car_wheel" if painted else "car_detail"
+
+
+## The material of one part of this vehicle.
+static func material(spec: Dictionary, key: String) -> Material:
+	return _four().material(spec, key) if painted else materials()[colour(spec, key)]
 
 
 static func style(spec: Dictionary) -> String:
@@ -36,11 +51,15 @@ static func _shaped(key: String, make: Callable) -> Variant:
 
 ## A car's bodywork, without wheels, keyed by "paint" and material names.
 static func car_body(kind: String, level: int) -> Dictionary:
+	if painted:
+		return _shaped("body4 %s %d" % [kind, level], func() -> Dictionary: return _four().car_body(kind, level))
 	return _shaped("body %s %d" % [kind, level],
 		func() -> Dictionary: return Cars.body(kind, "paint", PLATES[kind], level))
 
 
 static func car_wheel(kind: String, level: int) -> ArrayMesh:
+	if painted:
+		return _shaped("wheel4 %s %d" % [kind, level], func() -> ArrayMesh: return _four().car_wheel(kind, level))
 	return _shaped("wheel %s %d" % [kind, level], func() -> ArrayMesh: return Cars.wheel(kind, level))
 
 
@@ -87,7 +106,7 @@ static func _whole_car(kind: String, level: int) -> Dictionary:
 	for key in body:
 		_merge(tools, key, body[key])
 	for at in car_wheel_places(kind):
-		_merge(tools, "car_detail", car_wheel(kind, level), at)
+		_merge(tools, wheel_key(), car_wheel(kind, level), at)
 	return _commit(tools)
 
 
@@ -97,6 +116,8 @@ static func _bike_shape(spec: Dictionary) -> Dictionary:
 
 ## A whole motorcycle or scooter, keyed by "paint", "accent" and material names.
 static func bike(spec: Dictionary, level: int) -> Dictionary:
+	if painted:
+		return _four().Bikes4.shape(spec, level)
 	var shape := _bike_shape(spec)
 	return _shaped("bike %s %s %d" % [shape.kind, shape.square, level],
 		func() -> Dictionary: return Bikes.make(shape, true, "94-108-52", level))
@@ -104,12 +125,16 @@ static func bike(spec: Dictionary, level: int) -> Dictionary:
 
 ## The same without its wheels, for the one being ridden.
 static func bike_frame(spec: Dictionary) -> Dictionary:
+	if painted:
+		return _four().Bikes4.frame(spec)
 	var shape := _bike_shape(spec)
 	return _shaped("frame %s %s" % [shape.kind, shape.square],
 		func() -> Dictionary: return Bikes.make(shape, false))
 
 
 static func bike_wheel(info: Array) -> ArrayMesh:
+	if painted:
+		return _four().Bikes4.wheel(info)
 	return _shaped("spin %s" % [info], func() -> ArrayMesh: return Bikes.wheel(info))
 
 
@@ -127,7 +152,7 @@ static func shape(spec: Dictionary, level: int) -> Dictionary:
 	if spec.kind != "car":
 		return bike(spec, level)
 	var kind := style(spec)
-	return _shaped("car %s %d" % [kind, level], func() -> Dictionary: return _whole_car(kind, level))
+	return _shaped("car %s %d %s" % [kind, level, painted], func() -> Dictionary: return _whole_car(kind, level))
 
 
 ## A car's parts with its dents beaten in (the wheels are left round).
@@ -138,5 +163,5 @@ static func dented(spec: Dictionary, level: int, dents: Array, apply: Callable) 
 	for key in body:
 		_merge(tools, key, apply.call(body[key], dents))
 	for at in car_wheel_places(kind):
-		_merge(tools, "car_detail", car_wheel(kind, level), at)
+		_merge(tools, wheel_key(), car_wheel(kind, level), at)
 	return _commit(tools)

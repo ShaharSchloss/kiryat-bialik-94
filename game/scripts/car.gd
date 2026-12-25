@@ -80,26 +80,28 @@ func _ready() -> void:
 
 	_visual = Node3D.new()
 	add_child(_visual)
-	var mats: Dictionary = Fleet.materials().duplicate()
 	# Its own tail lamps, which light when it brakes.
-	_tail_mat = (mats["car_tail"] as StandardMaterial3D).duplicate()
-	mats["car_tail"] = _tail_mat
+	_tail_mat = (Fleet.material(spec, "car_tail") as StandardMaterial3D).duplicate()
 	_tail_mat.emission_enabled = true
 	_tail_mat.emission = Color(1.0, 0.05, 0.02)
 	_tail_mat.emission_energy_multiplier = 0.4
 	if two_wheels():
-		_build_bike(mats)
+		_build_bike()
 	else:
-		_build_car(mats)
+		_build_car()
 
 
-func _build_car(mats: Dictionary) -> void:
+func _material(key: String) -> Material:
+	return _tail_mat if key == "car_tail" else Fleet.material(spec, key)
+
+
+func _build_car() -> void:
 	var kind := Fleet.style(spec)
 	var body := Fleet.car_body(kind, 0)
 	for key in body:
 		var mi := MeshInstance3D.new()
 		mi.mesh = body[key]
-		mi.material_override = mats[Fleet.colour(spec, key)]
+		mi.material_override = _material(key)
 		_visual.add_child(mi)
 		_body_parts.append(mi)
 		_body_meshes.append(body[key])
@@ -114,7 +116,7 @@ func _build_car(mats: Dictionary) -> void:
 		pivot.add_child(spin)
 		var mi := MeshInstance3D.new()
 		mi.mesh = wheel
-		mi.material_override = mats["car_detail"]
+		mi.material_override = _material(Fleet.wheel_key())
 		mi.basis = at.basis
 		spin.add_child(mi)
 		_wheels.append(spin)
@@ -124,7 +126,7 @@ func _build_car(mats: Dictionary) -> void:
 
 	_driver = MeshInstance3D.new()
 	_driver.mesh = Fleet.driver(kind, 1)
-	_driver.material_override = mats["car_detail"]
+	_driver.material_override = _material("car_detail")
 	_driver.visible = false
 	_visual.add_child(_driver)
 
@@ -139,10 +141,10 @@ func _build_car(mats: Dictionary) -> void:
 	add_child(_headlight)
 
 
-func _build_bike(mats: Dictionary) -> void:
+func _build_bike() -> void:
 	var frame := Fleet.bike_frame(spec)
 	for key in frame:
-		_attach(_visual, frame[key], mats[Fleet.colour(spec, key)])
+		_attach(_visual, frame[key], _material(key))
 	for info in Bikes.wheels(spec):
 		var spin := Node3D.new()
 		spin.position = Vector3(0, info[1], info[0])
@@ -150,7 +152,7 @@ func _build_bike(mats: Dictionary) -> void:
 		var hub := Node3D.new()
 		hub.position.y = -info[1]
 		spin.add_child(hub)
-		_attach(hub, Fleet.bike_wheel(info), mats["car_detail"])
+		_attach(hub, Fleet.bike_wheel(info), _material("car_detail"))
 		_wheels.append(spin)
 		_radius.append(info[1])
 

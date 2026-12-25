@@ -10,6 +10,8 @@ const SECONDS := 6.0
 const SETTINGS := "user://settings.cfg"
 ## How each line is to be read, and the name a recording of it would carry.
 const SPEECH_PATH := "res://talk/speech.txt"
+## Words that take the smile off a face.
+const SAD_WORDS := ["חבל", "עצוב", "נורא"]
 const AUDIO_DIR := "res://talk/audio/"
 ## Between the turns of an exchange, and before the player's own turns.
 const NEXT := " // "
@@ -170,12 +172,25 @@ func _next_turn(hello := "") -> void:
 	_parts.append(_rest.pop_front())
 	var shown := _parts.map(func(line: String) -> String: return worded(line, female))
 	text = (MINE if mine else "") + " ".join(shown)
+	# The font has no Hebrew geresh of its own, and a browser lends it none.
+	text = text.replace("\u05f3", "’").replace("\u05f4", "”")
 	# Long enough to be read out to the end, at an unhurried pace.
 	if _rest.is_empty():
 		_left = clampf(3.0 + text.length() * 0.1, SECONDS, 13.0)
 	else:
 		_left = clampf(2.5 + text.length() * 0.1, 3.5, 11.0)
+	students.feel(_mood_of(text), not mine)
 	_speak(mine)
+
+
+## Told from the way a line ends and the words in it.
+static func _mood_of(line: String) -> String:
+	for word in SAD_WORDS:
+		if line.contains(word):
+			return "sad"
+	if line.ends_with("!"):
+		return "laugh"
+	return "ask" if line.ends_with("?") else "smile"
 
 
 func toggle_mute() -> void:

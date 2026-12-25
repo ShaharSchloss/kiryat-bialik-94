@@ -64,6 +64,9 @@ func strike_person(index: int, push: Vector3, hard: bool) -> void:
 	# They topple the way they were pushed, so face the blow first.
 	if hard and flat.length() > 0.1:
 		root.rotation.y = atan2(flat.x, flat.z)
+	if _down.size() < 4:  # their face shows it
+		Character.animate(person, true)
+		Character.express(person, Character.People.MOODS.surprise)
 	Character.swing(person, 0.0, 0.0)
 	_sound("thud", root.position + Vector3(0, 1, 0), -4.0 if not hard else 2.0)
 
@@ -104,7 +107,10 @@ func _people(delta: float) -> void:
 		else:
 			done = t > 0.8
 			root.rotation.x = -sin(t * 14.0) * 0.16 * maxf(1.0 - t / 0.8, 0.0)
+		if state.fall and t > 1.7:
+			Character.express(person, Character.People.MOODS.anger)
 		if done:
+			Character.animate(person, false)
 			root.rotation.x = 0.0
 			root.position.y = state.home.y
 			root.rotation.y = state.yaw

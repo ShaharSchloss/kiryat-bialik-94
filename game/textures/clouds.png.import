@@ -15,11 +15,11 @@ dest_files=["res://.godot/imported/clouds.png-9f5d0d015ba7172d1dce3c4f8f803f5e.c
 
 [params]
 
-compress/mode=1
+compress/mode=4
 compress/high_quality=false
 compress/lossy_quality=0.85
 compress/uastc_level=0
-compress/rdo_quality_loss=0.0
+compress/rdo_quality_loss=1.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0

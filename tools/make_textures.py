@@ -44,7 +44,14 @@ def grain(img, amount):
     return img + rng.standard_normal(img.shape[:2])[..., None] * amount
 
 
+# Painted in more depth by street.py, which has the last word on these.
+BY_STREET = {"hood_front", "hood_side", "hood_stair", "house_facade", "wall_white", "wall_tan", "ribbon_window",
+             "asphalt", "sidewalk", "bark", "leaves_card", "concrete"}
+
+
 def save(name, img, alpha=None):
+    if name in BY_STREET:
+        return
     os.makedirs(OUT, exist_ok=True)
     a = np.clip(img, 0, 255).astype(np.uint8)
     if alpha is not None:

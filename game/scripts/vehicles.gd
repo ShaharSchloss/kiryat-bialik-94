@@ -156,15 +156,15 @@ func _add_level(visual: Node3D, level: int) -> void:
 	var meshes := _meshes_of(spec, level)
 	var far_end: float = visual.get_meta("far_end")
 	for key in meshes:
-		var mi := _instance(meshes[key], Fleet.colour(spec, key), level, far_end)
+		var mi := _instance(meshes[key], Fleet.material(spec, key), level, far_end)
 		mi.set_meta("key", key)
 		visual.add_child(mi)
 
 
-func _instance(mesh: ArrayMesh, material: String, level: int, far_end: float) -> MeshInstance3D:
+func _instance(mesh: ArrayMesh, material: Material, level: int, far_end: float) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
-	mi.material_override = _mats[material]
+	mi.material_override = material
 	mi.set_meta("level", level)
 	# Shadows come from the merged mesh below and the blobs.
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -203,7 +203,7 @@ func _fill_near(visual: Node3D) -> void:
 	var spec: Dictionary = visual.get_meta("spec")
 	var who: int = visual.get_meta("who")
 	if who >= 0 and spec.kind == "car":
-		visual.add_child(_instance(Fleet.driver(Fleet.style(spec), who), "car_detail", 0, 0.0))
+		visual.add_child(_instance(Fleet.driver(Fleet.style(spec), who), Fleet.material(spec, "car_detail"), 0, 0.0))
 
 
 ## The detailed shapes are built one a frame, so that the game does not stall

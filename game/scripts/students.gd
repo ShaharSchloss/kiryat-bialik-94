@@ -15,6 +15,10 @@ var _football: MeshInstance3D
 var _time := 0.0
 ## Who is being talked to (-1 nobody) and whom they face.
 var _talking := -1
+## How the one being talked with looks, and whether it is their turn to speak.
+var _mood := "smile"
+var _speaking := false
+var _mouth := 0.0
 var _talk_at := Vector3.ZERO
 var _talk_time := 0.0
 var _rng := RandomNumberGenerator.new()
@@ -463,6 +467,10 @@ func address(index: int, toward: Vector3) -> void:
 		hush()
 		_people[index].facing = _people[index].root.rotation.y
 		_talk_time = 0.0
+		_mood = "smile"
+		_speaking = false
+		_mouth = 0.0
+		Character.animate(_people[index], true)
 	_talking = index
 	_talk_at = toward
 
@@ -471,12 +479,19 @@ func hush() -> void:
 	if _talking < 0:
 		return
 	var person: Dictionary = _people[_talking]
+	Character.animate(person, false)
 	if person.seated:
 		Character.seated(person, person.pose, person.thigh, person.knee, person.look, person.phase)
 	else:
 		person.root.rotation.y = person.facing
 		Character.swing(person, 0.0, 0.0)
 	_talking = -1
+
+
+## The mood of what is being said, and whether they are the one saying it.
+func feel(mood: String, speaking: bool) -> void:
+	_mood = mood
+	_speaking = speaking
 
 
 ## 0 football, 1 basketball.
@@ -522,6 +537,8 @@ func _physics_process(delta: float) -> void:
 		else:
 			root.rotation.y = lerp_angle(root.rotation.y, atan2(-to.x, -to.z), 8.0 * delta)
 			Character.talk(talker, _talk_time)
+		_mouth = move_toward(_mouth, 1.0 if _speaking else 0.0, delta * 5.0)
+		Character.chat(talker, _mood, _mouth, _talk_time)
 	if eye != null:
 		for zone in _zones:
 			var shown := _zone_shown(zone, eye.global_position)

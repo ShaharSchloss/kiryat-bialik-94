@@ -257,7 +257,7 @@ func _make_rider(kind: String, index: int) -> Dictionary:
 	node.add_child(shape)
 	var spec := {"kind": kind, "paint": ["car_red", "car_green", "car_blue"][index % 3], "accent": "car_white", "square": index == 0}
 	var visual: Node3D
-	if kind == "bicycle":
+	if kind == "bicycle" and not vehicles.Fleet.painted:
 		visual = Node3D.new()
 		var mats := CarMesh.materials()
 		var parts := TwoWheelers.bicycle(spec.paint)

@@ -13,6 +13,7 @@ extends "res://scripts/world_builder.gd"
 const Geo := preload("res://scripts/geo.gd")
 const CarMesh := preload("res://scripts/car_mesh.gd")
 const TwoWheelers := preload("res://scripts/two_wheelers.gd")
+const Fleet := preload("res://scripts/fleet.gd")
 
 const FLOOR_H := 3.4
 const FENCE_LAYER := 16  # blocks people and cars, not the camera
@@ -152,17 +153,18 @@ func _decal(file: String, rough: float, metal := 0.0) -> StandardMaterial3D:
 
 
 func _campus_materials() -> void:
-	_mats["cream"] = _image("wall_white", 7.0, 0.95, Color(0.90, 0.86, 0.80), 0.9)
-	_mats["cream_dark"] = _image("wall_tan", 6.0, 0.95, Color(0.92, 0.88, 0.82), 0.9)
-	_mats["concrete"] = _image("concrete", 2.4, 0.95, Color(0.86, 0.83, 0.78), 0.9)
-	_mats["asphalt"] = _image("asphalt", 6.0, 0.9, Color(0.92, 0.90, 0.90), 0.8)
-	_mats["pavers"] = _image("sidewalk", 2.0, 0.95, Color(0.80, 0.77, 0.74), 0.8)
-	_mats["herring"] = _image("herringbone", 3.2, 0.95, Color(0.80, 0.78, 0.78), 0.9)
-	_mats["soil"] = _image("dry_ground", 8.0, 1.0, Color(0.88, 0.85, 0.80), 1.0)
+	_mats["cream"] = _image("wall_white", 7.0, 0.95, Color(0.95, 0.92, 0.86), 0.9)
+	_mats["cream_dark"] = _image("wall_tan", 6.0, 0.95, Color(1.0, 0.97, 0.92), 0.9)
+	_mats["concrete"] = _image("concrete", 2.4, 0.95, Color(1.0, 1.0, 1.0), 0.9)
+	_mats["asphalt"] = _image("asphalt", 6.0, 0.9, Color(1.0, 1.0, 1.02), 0.8)
+	_mats["pavers"] = _image("sidewalk", 2.0, 0.95, Color(0.98, 0.96, 0.94), 0.8)
+	_mats["herring"] = _image("herringbone", 3.2, 0.95, Color(0.95, 0.93, 0.92), 0.9)
+	_mats["soil"] = _image("dry_ground", 8.0, 1.0, Color(1.0, 0.96, 0.88), 1.0)
 	_mats["leaves"] = _image("hedge", 1.3, 1.0, Color(0.58, 0.62, 0.52), 0.5)
-	_mats["trunk"] = _image("bark", 0.9, 1.0, Color.WHITE, 0.3)
+	_mats["trunk"] = _image("bark", 0.9, 1.0, Color(1.0, 0.98, 0.95), 0.3)
 	_mats["leaf_card"] = _foliage("leaves_card")
 	_mats["frond"] = _foliage("palm_frond")
+	_mats["frond"].set_shader_parameter("tint", Vector3(0.86, 0.74, 0.80))
 	_mats["bougain"] = _foliage("bougain")
 	_mats["tuft"] = _foliage("tuft")
 	_mats["ribbon"] = _decal("ribbon_window", 0.18, 0.35)
@@ -182,6 +184,7 @@ func _campus_materials() -> void:
 	_mats["teal"] = _flat(Color(0.09, 0.40, 0.42), 0.45, 0.4)
 	_mats["fence"] = _flat(Color(0.46, 0.48, 0.50), 0.4, 0.7)
 	_mats["wood"] = _image("bark", 0.6, 0.9, Color(1.0, 0.72, 0.55), 0.3)
+	_mats["wood"].set_shader_parameter("glow", Color(0.42, 0.38, 0.34))
 	_mats["awning"] = _flat(Color(0.16, 0.34, 0.62), 0.7)
 	_mats["flower"] = _flat(Color(0.82, 0.12, 0.42), 0.9)
 	_mats["terracotta"] = _flat(Color(0.58, 0.28, 0.16), 0.9)
@@ -194,16 +197,16 @@ func _campus_materials() -> void:
 	_mats["cable"] = _flat(Color(0.07, 0.07, 0.08), 0.8)
 	_mats.merge(CarMesh.materials())
 	_mats["terrazzo"] = _image("terrazzo", 1.2, 0.6, Color(0.92, 0.90, 0.86), 0.5)
-	_mats["terrazzo"].set_shader_parameter("glow", Color(0.40, 0.38, 0.34))
+	_mats["terrazzo"].set_shader_parameter("glow", Color(0.66, 0.60, 0.52))
 	# Indoors the sun is blocked, so the paint gets a little light of its own.
 	_mats["board"] = _flat(Color(0.08, 0.24, 0.17), 0.8)
 	_mats["board"].emission_enabled = true
 	_mats["board"].emission = Color(0.02, 0.07, 0.05)
 	_mats["pitch"] = _image("turf", 11.0, 1.0, Color(0.92, 0.90, 0.80), 1.0)
 	_mats["track"] = _image("asphalt", 4.0, 0.95, Color(0.95, 0.82, 0.72))
-	_mats["bench_red"] = _flat(Color(0.88, 0.03, 0.02), 0.5)
+	_mats["bench_red"] = _flat(Color(0.70, 0.05, 0.04), 0.5)
 	_mats["bench_red"].emission_enabled = true
-	_mats["bench_red"].emission = Color(0.20, 0.0, 0.0)
+	_mats["bench_red"].emission = Color(0.05, 0.0, 0.0)
 	for entry in [["int_wall", Color(0.80, 0.77, 0.66)], ["int_dado", Color(0.34, 0.50, 0.46)],
 			["int_door", Color(0.42, 0.26, 0.15)], ["club_red", Color(0.66, 0.10, 0.09)],
 			["club_blue", Color(0.10, 0.24, 0.58)], ["club_yellow", Color(0.90, 0.66, 0.08)],
@@ -211,11 +214,12 @@ func _campus_materials() -> void:
 			["club_wood", Color(0.52, 0.33, 0.16)], ["tv_screen", Color(0.34, 0.56, 0.78)]]:
 		var m := _flat(entry[1], 0.9)
 		m.emission_enabled = true
-		m.emission = (entry[1] as Color) * 0.46
+		# (warm, so that the blue of the sky outside does not grey it)
+		m.emission = (entry[1] as Color) * Color(0.66, 0.60, 0.50)
 		_mats[entry[0]] = m
 
 
-## Warm, hazy light: a low-ish sun, orange haze on the horizon, richer colour.
+## A clear summer noon: a high white sun, blue in the shadows, haze only far off.
 func _daylight() -> void:
 	_environment()
 	for child in get_children():
@@ -226,28 +230,20 @@ func _daylight() -> void:
 			sky_mat.set_shader_parameter("clouds", load("res://textures/clouds.png"))
 			env.sky.sky_material = sky_mat
 			env.sky.radiance_size = Sky.RADIANCE_SIZE_64
-			env.ambient_light_color = Color(0.52, 0.48, 0.68)
-			env.ambient_light_energy = 0.84
-			env.tonemap_exposure = 0.94
-			env.fog_light_color = Color(0.90, 0.58, 0.38)
-			env.fog_density = 0.0068
+			env.ambient_light_color = Color(0.56, 0.64, 0.78)
+			env.ambient_light_energy = 0.80
+			env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+			env.tonemap_exposure = 1.0
+			env.fog_light_color = Color(0.70, 0.80, 0.90)
+			env.fog_density = 0.0022
 			env.fog_sky_affect = 0.0
-			env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 			env.adjustment_enabled = true
-			env.adjustment_saturation = 0.98
-			env.adjustment_contrast = 1.05
-			# Violet shadows, orange light: the grade applied to the whole frame.
-			var grade := Gradient.new()
-			grade.offsets = PackedFloat32Array([0.0, 0.25, 0.5, 0.75, 1.0])
-			grade.colors = PackedColorArray([Color(0.040, 0.038, 0.058), Color(0.268, 0.248, 0.255),
-				Color(0.540, 0.492, 0.452), Color(0.805, 0.735, 0.640), Color(1.0, 0.955, 0.850)])
-			var ramp := GradientTexture1D.new()
-			ramp.gradient = grade
-			env.adjustment_color_correction = ramp
+			env.adjustment_saturation = 1.06
+			env.adjustment_contrast = 1.10
 		elif child is DirectionalLight3D:
-			child.rotation = Vector3(deg_to_rad(-29.0), deg_to_rad(38.0), 0)
-			child.light_color = Color(1.0, 0.76, 0.50)
-			child.light_energy = 1.12
+			child.rotation = Vector3(deg_to_rad(-46.0), deg_to_rad(38.0), 0)
+			child.light_color = Color(1.0, 0.965, 0.89)
+			child.light_energy = 1.28
 			# One shadow pass instead of two: far fewer draw calls on phones.
 			child.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 			child.directional_shadow_max_distance = 45.0
@@ -808,7 +804,7 @@ func _shelter(building: String, x0: float, wall: float, back: float, z_top: floa
 	# Desks face the blackboard on the far wall.
 	var mid := (wall + 0.3 + back) * 0.5
 	_span(mid - 2.0, mid + 2.0, deep + 0.9, deep + 2.1, z_far - 0.08, z_far - 0.04, "board")
-	_label("ממ״ד · כיתה", Vector3(mid, deep + 2.45, z_far - 0.1), PI, 0.3, Color(0.12, 0.12, 0.14))
+	_label("ממ”ד · כיתה", Vector3(mid, deep + 2.45, z_far - 0.1), PI, 0.3, Color(0.12, 0.12, 0.14))
 	# The shorter of the two shelters has its rows closer together.
 	var apart := 1.7 if z_far - z_end > 9.0 else 1.35
 	var across := 2.2
@@ -819,8 +815,8 @@ func _shelter(building: String, x0: float, wall: float, back: float, z_top: floa
 		_desk_facing_back(mid + (spot.x - 1) * across, deep, z_far - 2.0 - spot.y * apart)
 	_b(Vector3(0.35, 0.08, 1.5), Vector3(mid, -0.25, (z_end + z_far) * 0.5), "glow")
 	_b(Vector3(0.35, 0.08, 1.2), Vector3((x0 + wall) * 0.5, -0.25, z_end + 0.9), "glow")
-	_label("ממ״ד", Vector3((x0 + wall) * 0.5, deep + 2.55, z_end + 0.07), 0.0, 0.3, Color(0.6, 0.1, 0.08))
-	_label("למטה: ממ״ד", Vector3(wall - 0.1, 2.35, z_top - 1.6), -PI * 0.5, 0.26, Color(0.6, 0.1, 0.08))
+	_label("ממ”ד", Vector3((x0 + wall) * 0.5, deep + 2.55, z_end + 0.07), 0.0, 0.3, Color(0.6, 0.1, 0.08))
+	_label("למטה: ממ”ד", Vector3(wall - 0.1, 2.35, z_top - 1.6), -PI * 0.5, 0.26, Color(0.6, 0.1, 0.08))
 	_zone = ""
 
 
@@ -907,7 +903,7 @@ func _interior() -> void:
 		_b(Vector3(0.05, 1.0, 1.8), Vector3(23.93, base + 1.75, board_z), "wood")
 		for k in 4:
 			_b(Vector3(0.02, 0.3, 0.26), Vector3(23.9, base + 1.55 + (k % 2) * 0.35, board_z - 0.6 + k * 0.4), "frame")
-		var name_of: String = ["קומת קרקע", "קומה א׳", "קומה ב׳", "קומה ג׳"][floor_index]
+		var name_of: String = ["קומת קרקע", "קומה א’", "קומה ב’", "קומה ג’"][floor_index]
 		_label(name_of, Vector3(20.0, base + 2.75, 19.15), PI, 0.3, Color(0.1, 0.25, 0.3))
 		_label(name_of, Vector3(20.0, base + 2.75, -30.54), 0.0, 0.3, Color(0.1, 0.25, 0.3))
 	_flight(0.0, -2.0, -10.0)
@@ -1005,7 +1001,7 @@ func _building_100() -> void:
 			Rect2(0.5, 0, 0.375, 1))
 	for z in range(-24, 19, 7):
 		_b(Vector3(0.35, 0.08, 1.5), Vector3(52.6, two - 0.2, z), "glow")
-	_label("בניין 100  ·  קומה א׳", Vector3(52.6, UPPER + 2.75, 19.14), PI, 0.3, Color(0.1, 0.25, 0.3))
+	_label("בניין 100  ·  קומה א’", Vector3(52.6, UPPER + 2.75, 19.14), PI, 0.3, Color(0.1, 0.25, 0.3))
 	# A walkable classroom and the toilets by the stairs, on both floors.
 	for level in 2:
 		var base := level * UPPER
@@ -1638,7 +1634,21 @@ func _two_wheelers() -> void:
 	var fz := FENCE_Z + 0.42
 	for i in 9:
 		var x := 21.0 + i * 1.75
-		_park(frames[i % frames.size()], x, fz, PI * (0.5 if i % 3 else -0.5), 0.12)
+		if Fleet.painted:
+			var spec := {"kind": "bicycle", "paint": paints[i % paints.size()]}
+			for level in 2:
+				var parts := Fleet.shape(spec, level)
+				for key in parts:
+					var mi := MeshInstance3D.new()
+					mi.mesh = parts[key]
+					mi.material_override = Fleet.material(spec, key)
+					mi.transform = Transform3D(Basis(Vector3.UP, PI * (0.5 if i % 3 else -0.5)) * Basis(Vector3.BACK, 0.12), Vector3(x, 0.12, fz))
+					mi.visibility_range_begin = 0.0 if level == 0 else 14.0
+					mi.visibility_range_end = 14.0 if level == 0 else 70.0
+					mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if level == 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					add_child(mi)
+		else:
+			_park(frames[i % frames.size()], x, fz, PI * (0.5 if i % 3 else -0.5), 0.12)
 		# The chain round the fence.
 		_add_mesh_box(Vector3(0.04, 0.04, 0.34), Basis(Vector3.RIGHT, -0.35), Vector3(x + 0.1, 0.78, FENCE_Z + 0.16), "car_chrome")
 		_add_mesh_box(Vector3(0.09, 0.11, 0.06), Basis(), Vector3(x + 0.1, 0.72, FENCE_Z + 0.3), "car_beige")

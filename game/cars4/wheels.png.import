@@ -2,24 +2,24 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dh00gvpplayf"
-path="res://.godot/imported/people.png-590ee5d175233463519213220b3747a4.ctex"
+uid="uid://b27av4alppn8s"
+path="res://.godot/imported/wheels.png-b9983d00b63b001a2472c852f2be7813.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://textures/people.png"
-dest_files=["res://.godot/imported/people.png-590ee5d175233463519213220b3747a4.ctex"]
+source_file="res://cars4/wheels.png"
+dest_files=["res://.godot/imported/wheels.png-b9983d00b63b001a2472c852f2be7813.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=4
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
-compress/rdo_quality_loss=0.0
+compress/rdo_quality_loss=1.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
@@ -37,4 +37,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=0
+detect_3d/compress_to=1
