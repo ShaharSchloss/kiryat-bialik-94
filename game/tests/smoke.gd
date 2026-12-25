@@ -2,7 +2,7 @@ extends SceneTree
 const CampusBuilder := preload("res://scripts/campus_builder.gd")
 ## Smoke test: drives the game with synthetic touches and saves screenshots.
 ## Run: godot --path game -s tests/smoke.gd -- <output_dir> [parts...]
-## With part names (school, hood, duel, streets, shops, crashes, rides, football)
+## With part names (school, voices, hood, duel, streets, shops, crashes, rides, football)
 ## only those run, so that several can run side by side.
 
 var out := "/tmp/shots"
@@ -103,6 +103,8 @@ func _run() -> void:
 
 	if _wanted("school"):
 		await _school(player, car, size)
+	if _wanted("voices"):
+		await _recorded_lines()
 	if _wanted("hood"):
 		await _neighbourhood()
 	if _wanted("duel"):
@@ -120,6 +122,49 @@ func _run() -> void:
 
 	print("FAILURES: %d" % failures)
 	quit(1 if failures > 0 else 0)
+
+
+## A line with a recording plays it, and the face speaks until it is over.
+func _recorded_lines() -> void:
+	var talk: Node = main.talk
+	main.player.global_position = Vector3(6.6, 0.2, -11.6)
+	main.camera_rig.yaw = 0.9
+	await _frames(30)
+	talk.muted = false
+	main.act()
+	await _frames(10)
+	var shown := {}
+	for line in talk._speech:
+		shown[talk._speech[line][0]] = line
+	var lost: Array = talk._recorded.keys().filter(func(id: String) -> bool: return not shown.has(id))
+	_check("%d recordings, each belongs to a line %s" % [talk._recorded.size(), lost],
+		talk._recorded.size() >= 12 and lost.is_empty())
+	var id: String = talk._recorded.keys()[0]
+	talk._rest = [shown[id]]
+	talk._said = 0
+	talk._next_turn()
+	var seconds: float = talk._clip_left
+	var words: String = talk.text
+	await _frames(30)
+	_check("a recorded line plays its recording (%s, %.1f s)" % [talk.playing, seconds],
+		talk.playing == id and main.students._speaking and not talk.spoken.is_empty())
+	talk._left = 0.01
+	await _frames(int(seconds * 60.0) - 90)
+	_check("the words and the moving mouth last as long as the recording",
+		talk.playing == id and main.students._speaking and talk.text == words)
+	await _frames(100)
+	_check("and the mouth rests when it is over", talk.playing.is_empty() and not main.students._speaking)
+	talk._rest = [shown[id], "שלום."]
+	talk._next_turn()
+	talk.say(talk.speaker, main.player.global_position)
+	_check("the next line cuts a recording short", talk.playing.is_empty() and talk.text.ends_with("שלום."))
+	talk._rest = [shown[id]]
+	talk._said = 0
+	talk._next_turn()
+	talk.toggle_mute()
+	_check("the voice switch stops a recording", talk.playing.is_empty())
+	talk.toggle_mute()
+	talk.stop()
 
 
 func _wanted(part: String) -> bool:

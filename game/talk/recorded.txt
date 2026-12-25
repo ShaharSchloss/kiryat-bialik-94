@@ -1,0 +1,14 @@
+# Lines that have a recording in web/voices, and its length in seconds.
+# Written by tools/add_voices.py.
+KB94_001|8.50
+KB94_002|4.78
+KB94_003|6.62
+KB94_004|6.67
+KB94_005|6.46
+KB94_006|7.20
+KB94_007|7.18
+KB94_008|6.58
+KB94_009|5.76
+KB94_010|7.94
+KB94_011|6.82
+KB94_012|7.61

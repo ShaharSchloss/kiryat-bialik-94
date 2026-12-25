@@ -8,11 +8,13 @@ const REACH := 2.1
 const LEAVE := 3.8
 const SECONDS := 6.0
 const SETTINGS := "user://settings.cfg"
-## How each line is to be read, and the name a recording of it would carry.
+## How each line is to be read, and the name a recording of it carries.
 const SPEECH_PATH := "res://talk/speech.txt"
+## The lines that have a recording and how long it lasts, written by
+## tools/add_voices.py. The sound itself is fetched by web/voice.js when needed.
+const RECORDED_PATH := "res://talk/recorded.txt"
 ## Words that take the smile off a face.
 const SAD_WORDS := ["חבל", "עצוב", "נורא"]
-const AUDIO_DIR := "res://talk/audio/"
 ## Between the turns of an exchange, and before the player's own turns.
 const NEXT := " // "
 const MINE := "אני: "
@@ -33,13 +35,14 @@ var speaker := -1
 var muted := false
 ## The last thing handed to the voice, as it was to be read.
 var spoken := ""
-## The ready-made recording being played, empty when the device voice reads.
+## The name of the recording being played, empty when there is none.
 var playing := ""
 
 var _speech := {}  # line as shown -> [id, line with vowel points]
+var _recorded := {}  # id -> seconds
 var _parts: Array[String] = []  # the shown lines that make up `text`
-var _player: AudioStreamPlayer
-var _queue: Array[AudioStream] = []
+var _clip_left := 0.0
+var _poll := 0.0
 
 var _groups := {}
 var _decks := {}
@@ -49,6 +52,7 @@ var _counts := {}
 ## The turns of the exchange still to come, and how many have been said.
 var _rest: Array = []
 var _said := 0
+var _mood := "smile"
 var _greeted := {}
 var _rng := RandomNumberGenerator.new()
 
@@ -72,9 +76,10 @@ func _ready() -> void:
 		var cells := _cells(raw.strip_edges())
 		if cells.size() == 3 and not raw.begins_with("#"):
 			_speech[cells[1]] = [cells[0], cells[2]]
-	_player = AudioStreamPlayer.new()
-	add_child(_player)
-	_player.finished.connect(_play_next)
+	for raw in FileAccess.get_file_as_string(RECORDED_PATH).split("\n"):
+		var cells := raw.strip_edges().split("|")
+		if cells.size() == 2 and not raw.begins_with("#"):
+			_recorded[cells[0]] = cells[1].to_float()
 
 
 ## A row of speech.txt cut in three at its bars, leaving the {a|b} choices whole.
@@ -179,7 +184,8 @@ func _next_turn(hello := "") -> void:
 		_left = clampf(3.0 + text.length() * 0.1, SECONDS, 13.0)
 	else:
 		_left = clampf(2.5 + text.length() * 0.1, 3.5, 11.0)
-	students.feel(_mood_of(text), not mine)
+	_mood = _mood_of(text)
+	students.feel(_mood, not mine)
 	_speak(mine)
 
 
@@ -202,18 +208,12 @@ func toggle_mute() -> void:
 		_hush_voice()
 
 
-## The recording of a line, if one has been added: <id>_f or <id>_m for a woman's
-## or a man's voice, or plain <id> for either.
-func _recording(line: String, female: bool) -> String:
-	if not _speech.has(line):
+## The name of the recording of what is being said, empty when it has none.
+func _recording() -> String:
+	if _parts.size() != 1 or not _speech.has(_parts[0]):
 		return ""
-	var id: String = _speech[line][0]
-	for name in [id + ("_f" if female else "_m"), id]:
-		for ext in ["ogg", "mp3", "wav"]:
-			var path := "%s%s.%s" % [AUDIO_DIR, name, ext]
-			if ResourceLoader.exists(path):
-				return path
-	return ""
+	var id: String = _speech[_parts[0]][0]
+	return id if _recorded.has(id) else ""
 
 
 ## A line as it should sound: with vowel points, worded for who it is said by or to.
@@ -221,8 +221,9 @@ func reading(line: String, female: bool) -> String:
 	return worded(_speech[line][1] if _speech.has(line) else line, female)
 
 
-## Aloud: ready-made recordings when every part has one, otherwise the device's
-## own Hebrew voice (web/voice.js), only slightly higher or lower by character.
+## Aloud (web/voice.js): the ready-made recording of the line if there is one,
+## otherwise, or when it fails to load, the device's own Hebrew voice, only
+## slightly higher or lower by character.
 ## `mine` is the player's own turn, in a young man's voice.
 func _speak(mine := false) -> void:
 	_hush_voice()
@@ -231,37 +232,47 @@ func _speak(mine := false) -> void:
 		return
 	var other: bool = students.female_of(speaker)
 	var female := other and not mine
-	var files := _parts.map(func(line: String) -> String: return _recording(line, female))
-	if not files.has(""):
-		playing = files[0]
-		for path in files:
-			_queue.append(load(path))
-		_play_next()
-		return
 	# The {a|b} choices go by the one being spoken to, whoever is speaking.
 	var said: Array = _parts.map(func(line: String) -> String: return reading(line, other))
 	spoken = " ".join(said)
 	var grown: bool = students.kind_of(speaker) != "student" and not mine
 	var pitch := (1.0 if female else 0.9) if grown else (1.07 if female else 0.97)
 	pitch += 0.0 if mine else ((speaker * 37) % 5 - 2) * 0.02
-	if OS.has_feature("web"):
-		JavaScriptBridge.eval("window.kbVoice && window.kbVoice.say(%s, %s, %.2f)"
-			% [JSON.stringify(spoken), "true" if female else "false", pitch])
+	var how := "%s, %s, %.2f" % [JSON.stringify(spoken), "true" if female else "false", pitch]
+	playing = _recording()
+	if not playing.is_empty():
+		_clip_left = _recorded[playing]
+		_poll = 0.0
+		if OS.has_feature("web"):
+			JavaScriptBridge.eval("window.kbVoice && window.kbVoice.play(%s, %.2f, %s)"
+				% [JSON.stringify(playing), _clip_left, how])
+	elif OS.has_feature("web"):
+		JavaScriptBridge.eval("window.kbVoice && window.kbVoice.say(%s)" % how)
 
 
-func _play_next() -> void:
-	if _queue.is_empty():
-		playing = ""
+## While a recording is on, the face speaks exactly as long as it is heard and
+## the words stay up until it is over.
+func _follow_recording(delta: float) -> void:
+	if playing.is_empty():
 		return
-	_player.stream = _queue.pop_front()
-	_player.play()
+	_left = maxf(_left, 0.8)
+	_clip_left -= delta
+	_poll -= delta
+	if _poll > 0.0:
+		return
+	_poll = 0.1
+	var state := 2
+	if OS.has_feature("web"):
+		state = int(JavaScriptBridge.eval("window.kbVoice ? window.kbVoice.state() : 0"))
+	else:  # nothing is heard outside a browser; keep the same time
+		state = 2 if _clip_left > 0.0 else 0
+	students.feel(_mood, state >= 2)
+	if state == 0 or state == 3:  # over, or read by the device voice instead
+		playing = ""
 
 
 func _hush_voice() -> void:
-	_queue.clear()
 	playing = ""
-	if _player:
-		_player.stop()
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval("window.kbVoice && window.kbVoice.hush()")
 
@@ -280,6 +291,7 @@ func update(listener: Vector3, delta: float) -> void:
 	if speaker < 0:
 		return
 	_left -= delta
+	_follow_recording(delta)
 	var at: Vector3 = students.position_of(speaker)
 	if at.distance_to(listener) > LEAVE or (_left <= 0.0 and _rest.is_empty()):
 		stop()
