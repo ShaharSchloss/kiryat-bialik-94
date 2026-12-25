@@ -2,7 +2,7 @@ extends SceneTree
 const CampusBuilder := preload("res://scripts/campus_builder.gd")
 ## Smoke test: drives the game with synthetic touches and saves screenshots.
 ## Run: godot --path game -s tests/smoke.gd -- <output_dir> [parts...]
-## With part names (school, hood, duel, streets, shops, crashes, rides, football)
+## With part names (school, hood, map, duel, streets, shops, crashes, rides, football)
 ## only those run, so that several can run side by side.
 
 var out := "/tmp/shots"
@@ -105,6 +105,8 @@ func _run() -> void:
 		await _school(player, car, size)
 	if _wanted("hood"):
 		await _neighbourhood()
+	if _wanted("map"):
+		await _world_map()
 	if _wanted("duel"):
 		await _one_on_one()
 	if _wanted("streets"):
@@ -424,16 +426,14 @@ func _school(player: Node3D, car: Node3D, size: Vector2) -> void:
 	await _shot("19_teachers")
 	_check("teachers are there in their room", main.students._zones["teachers"][0].root.visible)
 
-	# The full map opens from the radar and closes on the next tap.
+	# The map of the world opens from the radar and closes with its own button.
 	_touch(3, main.controls._radar_center(), true)
 	_touch(3, main.controls._radar_center(), false)
 	await _frames(5)
 	_check("radar opens the full map", main.controls._map_open)
 	await _shot("14_full_map")
-	_touch(3, size * 0.5, true)
-	_touch(3, size * 0.5, false)
-	await _frames(5)
-	_check("tap closes the map", not main.controls._map_open)
+	await _tap_map("exit")
+	_check("the exit button closes the map", not main.controls._map_open and not paused)
 
 	# Walking up to someone offers a talk; walking away ends it.
 	player.global_position = Vector3(6.6, 0.2, -11.6)
@@ -724,10 +724,86 @@ func _neighbourhood() -> void:
 	await _frames(10)
 	_check("the radar opens the neighbourhood map", main.controls._map_open and main.controls.hood_places.size() > 5)
 	await _shot("52_hood_map")
-	_touch(3, size * 0.5, true)
-	_touch(3, size * 0.5, false)
+	await _tap_map("exit")
+	_check("and it closes again", not main.controls._map_open)
+
+
+func _tap_at(at: Vector2) -> void:
+	_touch(3, at, true)
+	_touch(3, at, false)
 	await _frames(5)
-	_check("tap closes it", not main.controls._map_open)
+
+
+## Press one of the big map's buttons, and let an eased move end.
+func _tap_map(button: String) -> void:
+	await _tap_at((main.world_map.buttons()[button] as Rect2).get_center())
+	await create_timer(0.6).timeout
+
+
+## The map of the whole world: zoom, "I am here", what a tap says, the jump.
+func _world_map() -> void:
+	var map: Control = main.world_map
+	var player: Node3D = main.player
+	var from := player.global_position
+	await _tap_at(main.controls._radar_center())
+	_check("the map stops the game and is all that is drawn", paused and root.disable_3d and not main.controls.visible)
+	var whole: float = map.zoom
+	var seen := Rect2(Vector2.ZERO, map.size)
+	_check("it opens on the whole world", seen.has_point(map.to_screen(map.WORLD.position)) and seen.has_point(map.to_screen(map.WORLD.end)))
+	await _shot("80_world")
+	await _tap_at(map.to_screen(Vector2(1800, -2950)))
+	_check("a tap on a neighbourhood says how much of it is built", map.message.contains("סביניה") and map.is_open())
+	await _tap_map("in")
+	_check("plus comes closer", map.zoom > whole * 1.7)
+	await _tap_map("out")
+	_check("minus goes back", absf(map.zoom / whole - 1.0) < 0.05)
+	# Two fingers apart: what was between them stays between them.
+	var middle := Vector2(620, 380)
+	var held: Vector2 = map.to_map(middle)
+	_touch(4, middle - Vector2(60, 0), true)
+	_touch(5, middle + Vector2(60, 0), true)
+	for i in 10:
+		_drag(4, middle - Vector2(66 + i * 12, 0), Vector2(-12, 0))
+		_drag(5, middle + Vector2(66 + i * 12, 0), Vector2(12, 0))
+	_touch(4, middle - Vector2(174, 0), false)
+	_touch(5, middle + Vector2(174, 0), false)
+	await _frames(5)
+	_check("a pinch zooms about the fingers (x%.2f)" % (map.zoom / whole), map.zoom > whole * 2.4 and map.to_map(middle).distance_to(held) < 20.0)
+	var centre: Vector2 = map.centre
+	_touch(4, middle, true)
+	for i in 6:
+		_drag(4, middle + Vector2(i * 20, 0), Vector2(20, 0))
+	_touch(4, middle + Vector2(100, 0), false)
+	await _frames(5)
+	_check("one finger moves the map", map.centre.x < centre.x - 50.0 and map.is_open())
+	await _shot("81_moved")
+	await _tap_map("me")
+	_check("'I am here' brings the player to the middle", map.to_screen(map.GAME * Vector2(from.x, from.z)).distance_to(map.size * 0.5) < 5.0 and map.zoom >= 1.6)
+	await _shot("82_me")
+	map.zoom = 3.4
+	map._place()
+	await _shot("83_close")
+	await _tap_map("jump")
+	_check("the jump asks where to", map.picking)
+	await create_timer(0.5).timeout
+	await _shot("84_jump")
+	await _tap_at(map.to_screen(Vector2(2480, -5130)))
+	_check("what is not built cannot be jumped to", map.is_open() and map.message.contains("צור שלום") and player.global_position.distance_to(from) < 1.0)
+	await _shot("85_not_built")
+	await _tap_at(map.to_screen(map._at))
+	_check("nor the neighbourhood one is in", map.is_open() and map.message.begins_with("כבר"))
+	# A second neighbourhood, as if it were built: the north end of Hermon.
+	map.areas[3].merge({"state": map.OUTSIDE, "arrive": Vector3(-1.0, 0.2, 380.0), "yaw": PI,
+		"road": Vector3(-1.0, 0.1, 360.0), "road_yaw": PI})
+	await _shot("86_two_open")
+	await _tap_at(map.to_screen(Vector2(2310, -4400)))
+	_check("a built one closes the map and carries the player there", not map.is_open() and not paused and not root.disable_3d
+		and player.global_position.distance_to(Vector3(-1.0, 0.2, 380.0)) < 2.0)
+	await _frames(20)
+	await _shot("87_arrived")
+	map.areas[3].erase("arrive")
+	player.global_position = from
+	player.reset_physics_interpolation()
 
 
 const Basketball := preload("res://scripts/basketball.gd")

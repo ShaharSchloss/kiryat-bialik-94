@@ -1,13 +1,15 @@
 extends Control
 ## Multi-touch HUD: floating joystick (left half), camera drag (right half),
-## two buttons. Keyboard works too for desktop testing. The radar opens into a
-## labelled map when tapped.
+## two buttons. Keyboard works too for desktop testing. A tap on the radar
+## opens the map of the whole world (world_map.gd).
 
 signal action_pressed
 signal action_released
 signal match_pressed
 signal extra_pressed(name: String)
 signal voice_pressed
+## The big map was asked for. main.gd opens it, since the game stops meanwhile.
+signal map_asked
 signal look_dragged(relative: Vector2)
 ## Pinch or mouse wheel: above 1 moves the camera away, below 1 closer.
 signal zoomed(factor: float)
@@ -37,7 +39,11 @@ var places: Array = []
 var _others := PackedVector2Array()
 var _car_at := Vector2.ZERO
 var _player_height := 0.0
-var _map_open := false
+## The map of the whole world, over everything else (world_map.gd).
+var map: Control
+var _map_open: bool:
+	get:
+		return map != null and map.is_open()
 
 var _player_at := Vector2.ZERO
 var _player_heading := 0.0
@@ -226,9 +232,9 @@ func _input(event: InputEvent) -> void:
 		if event.pressed:
 			_help_time = minf(_help_time, 4.0)
 			if _map_open:
-				_map_open = false
+				return
 			elif not places.is_empty() and not _duel and pos.distance_to(_radar_center()) <= RADAR_RADIUS * _ui():
-				_map_open = true
+				map_asked.emit()
 			elif _voice_rect().has_point(pos):
 				voice_pressed.emit()
 			elif not _match_label.is_empty() and _match_rect().has_point(pos):
@@ -259,6 +265,9 @@ func _input(event: InputEvent) -> void:
 		zoomed.emit(0.9 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.1)
 	elif event is InputEventMagnifyGesture:  # a trackpad pinch
 		zoomed.emit(1.0 / maxf(event.factor, 0.1))
+	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_M:
+		if not places.is_empty() and not _duel and not _map_open:
+			map_asked.emit()
 	elif event is InputEventKey and not event.echo and event.physical_keycode == KEY_E:
 		if event.pressed:
 			action_pressed.emit()
@@ -355,7 +364,7 @@ func _draw() -> void:
 
 	_centered("קריית ביאליק 94  ·  Lookdev  ·  FPS %d" % Engine.get_frames_per_second(),
 		Vector2(size.x * 0.5, 28.0), 18)
-	if (on_map or in_hood()) and not _map_open:
+	if on_map or in_hood():
 		_centered(OSM_CREDIT, Vector2(size.x * 0.5, size.y - 14.0), 18)
 	if not _duel:
 		_radar(_radar_center(), RADAR_RADIUS * _ui())
@@ -401,11 +410,9 @@ func _draw() -> void:
 			_centered(_flash, Vector2(size.x * 0.5, size.y * 0.3), 96)
 	if not _speech.is_empty():
 		_bubble()
-	_radar_map.visible = not _map_open and not _duel
-	_radar_top.visible = not _map_open and not _duel
+	_radar_map.visible = not _duel
+	_radar_top.visible = not _duel
 	_radar_top.queue_redraw()
-	if _map_open:
-		_full_map()
 
 
 ## Fills while the shot is held: let go in the green.
@@ -451,77 +458,9 @@ func _bubble() -> void:
 		HORIZONTAL_ALIGNMENT_CENTER, width, font_size, -1, Color(0.98, 0.97, 0.93))
 
 
-## World shapes, projected by `to_screen`, clipped to `frame`.
-func _shapes(to_screen: Callable, frame: PackedVector2Array) -> void:
-	var rects := []
-	var seen := _bounds(frame)
-	for r in roads:
-		if r is PackedVector2Array:  # a street at an angle
-			var road := PackedVector2Array()
-			for p in r:
-				road.append(to_screen.call(p))
-			if seen.intersects(_bounds(road)):
-				for piece in Geometry2D.intersect_polygons(road, frame):
-					if piece.size() >= 3 and not Geometry2D.triangulate_polygon(piece).is_empty():
-						draw_colored_polygon(piece, Color(0.50, 0.50, 0.52))
-		else:
-			rects.append([r, Color(0.50, 0.50, 0.52)])
-	for oval in ovals:
-		var outline := PackedVector2Array()
-		for p in oval[0]:
-			outline.append(to_screen.call(p))
-		for piece in Geometry2D.intersect_polygons(outline, frame):
-			if piece.size() >= 3 and not Geometry2D.triangulate_polygon(piece).is_empty():
-				draw_colored_polygon(piece, oval[1])
-	if not court.is_empty():
-		rects.append([court, Color(0.24, 0.50, 0.40)])
-	for r in blocks:
-		rects.append([r, Color(0.93, 0.85, 0.66)])
-	for entry in rects:
-		var r: Array = entry[0]
-		var poly := PackedVector2Array()
-		for p in [Vector2(r[0], r[2]), Vector2(r[1], r[2]), Vector2(r[1], r[3]), Vector2(r[0], r[3])]:
-			poly.append(to_screen.call(p))
-		# The radar is redrawn every frame: skip what is nowhere near it.
-		if not seen.intersects(_bounds(poly)):
-			continue
-		for piece in Geometry2D.intersect_polygons(poly, frame):
-			if piece.size() >= 3 and not Geometry2D.triangulate_polygon(piece).is_empty():
-				draw_colored_polygon(piece, entry[1])
-				piece.append(piece[0])
-				draw_polyline(piece, Color(0.1, 0.1, 0.1, 0.9), 2.0, true)
-	for f in fences:
-		for piece in Geometry2D.intersect_polyline_with_polygon(
-				PackedVector2Array([to_screen.call(Vector2(f[0], f[1])), to_screen.call(Vector2(f[2], f[3]))]), frame):
-			draw_polyline(piece, Color(1.0, 1.0, 1.0, 0.85), 2.5, true)
-	for p in _others:
-		var at: Vector2 = to_screen.call(p)
-		if Geometry2D.is_point_in_polygon(at, frame):
-			draw_circle(at, 4.0, Color(0.35, 0.85, 1.0))
-	var car_at: Vector2 = to_screen.call(_car_at)
-	if not _driving and Geometry2D.is_point_in_polygon(car_at, frame):
-		draw_rect(Rect2(car_at - Vector2(6, 6), Vector2(12, 12)), Color(0.95, 0.15, 0.10))
-
-
-static func _bounds(points: PackedVector2Array) -> Rect2:
-	var box := Rect2(points[0], Vector2.ZERO)
-	for p in points:
-		box = box.expand(p)
-	return box
-
-
 ## Past the far pavement of Nir Am, out among the houses.
 func in_hood() -> bool:
 	return _player_at.y > 45.0 and _player_at.x > -101.0
-
-
-func _arrow(at: Vector2, facing: Vector2, length: float) -> void:
-	var side := facing.orthogonal()
-	var tip := PackedVector2Array([at + facing * length, at - facing * length * 0.65 + side * length * 0.65,
-		at - facing * length * 0.65 - side * length * 0.65])
-	draw_colored_polygon(tip, Color(1.0, 0.95, 0.20))
-	tip.append(tip[0])
-	draw_polyline(tip, Color.BLACK, 2.0, true)
 
 
 ## Round radar that turns with the camera; the letter shows where north is.
@@ -542,6 +481,12 @@ func _radar(centre: Vector2, radius: float) -> void:
 ## Every street, field and building, once, as coloured triangles.
 func _build_map_mesh(zoom: float) -> void:
 	_map_built_for = zoom
+	_map_mesh = _shapes_mesh(zoom, func(_middle: Vector2) -> Color: return Color(0.93, 0.85, 0.66))
+	_radar_map.queue_redraw()
+
+
+## `paint` gives a building its colour by where it stands.
+func _shapes_mesh(zoom: float, paint: Callable) -> ArrayMesh:
 	var points := PackedVector2Array()
 	var colors := PackedColorArray()
 	var fill := func(shape: PackedVector2Array, color: Color) -> void:
@@ -568,19 +513,19 @@ func _build_map_mesh(zoom: float) -> void:
 		fill.call(corners.call(court), Color(0.24, 0.50, 0.40))
 	for r in blocks:
 		var shape: PackedVector2Array = corners.call(r)
-		fill.call(shape, Color(0.93, 0.85, 0.66))
+		fill.call(shape, paint.call((shape[0] + shape[2]) * 0.5))
 		for k in 4:
 			line.call(shape[k], shape[(k + 1) % 4], 2.0 / zoom, Color(0.1, 0.1, 0.1, 0.9))
 	for f in fences:
 		line.call(Vector2(f[0], f[1]), Vector2(f[2], f[3]), 2.5 / zoom, Color(1.0, 1.0, 1.0, 0.85))
-	_map_mesh = ArrayMesh.new()
+	var mesh := ArrayMesh.new()
 	if not points.is_empty():
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
 		arrays[Mesh.ARRAY_VERTEX] = points
 		arrays[Mesh.ARRAY_COLOR] = colors
-		_map_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	_radar_map.queue_redraw()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
 
 
 ## Above the map: everyone as dots in one batch, then the arrow, rim and letters.
@@ -629,29 +574,17 @@ func _draw_radar_top() -> void:
 	_label(_radar_top, "צ", north + Vector2(0, 9), 26)
 
 
-## The whole campus, turned so the front street (north-east) is at the bottom.
-func _full_map() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.72))
-	# Two sheets: the school, or the streets when you are out in them.
-	var out := in_hood()
-	var world := Rect2(-142.0, 22.0, 236.0, 448.0) if out else Rect2(-198.0, -196.0, 282.0, 242.0)
-	var zoom := minf(size.x * 0.92 / world.size.x, size.y * 0.80 / world.size.y)
-	var origin := size * 0.5 - world.get_center() * zoom
-	var to_screen := func(p: Vector2) -> Vector2: return origin + p * zoom
-	var frame := PackedVector2Array()
-	for p in [world.position, Vector2(world.end.x, world.position.y), world.end, Vector2(world.position.x, world.end.y)]:
-		frame.append(to_screen.call(p))
-	draw_colored_polygon(frame, Color(0.16, 0.20, 0.14))
-	_shapes(to_screen, frame)
-	var font := int(clampf(zoom * 2.4, 15.0, 30.0))
-	for place in (hood_places if out else places):
-		_centered(place[0], to_screen.call(Vector2(place[1], place[2])), font, Color(1.0, 0.95, 0.75))
-	_arrow(to_screen.call(_player_at), Vector2(-sin(_player_heading), -cos(_player_heading)), 15.0)
-	var floor_name: String = ["קומת קרקע", "קומה א’ / מרפסת", "קומה ב’", "קומה ג’"][clampi(roundi(_player_height / 3.4), 0, 3)]
-	_centered("מפת השכונה  ·  נגיעה לסגירה" if out else "מפת הקמפוס  ·  %s  ·  נגיעה לסגירה" % floor_name,
-		Vector2(size.x * 0.5, 62.0), 28)
-	if out:
-		_centered(OSM_CREDIT, Vector2(size.x * 0.5, size.y - 40.0), 20)
+## Opens the map of the whole world.
+func open_map() -> void:
+	let_go()
+	if map.game_mesh == null:
+		# On paper the school and the streets carry the colours of the legend.
+		map.game_mesh = _shapes_mesh(4.0, func(middle: Vector2) -> Color:
+			return Color(0.36, 0.84, 0.56) if middle.y < 29.0 and middle.x > -78.0 else Color(0.96, 0.68, 0.25))
+		map.places = places
+		map.hood_places = hood_places
+	var floor_name: String = ["", "קומה א’", "קומה ב’", "קומה ג’"][clampi(roundi(_player_height / 3.4), 0, 3)]
+	map.open(_player_at, _player_heading, floor_name)
 
 
 func _right(text: String, at: Vector2, font_size: int, color := Color.WHITE) -> void:

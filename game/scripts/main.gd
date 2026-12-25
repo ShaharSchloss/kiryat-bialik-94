@@ -18,6 +18,7 @@ const Impacts := preload("res://scripts/impacts.gd")
 const Football := preload("res://scripts/football.gd")
 const Hood := preload("res://scripts/neighbourhood.gd")
 const Wardrobe := preload("res://scripts/wardrobe.gd")
+const WorldMap := preload("res://scripts/world_map.gd")
 const ShopPanel := preload("res://scripts/shop_panel.gd")
 
 ## Written by tools/osm_to_map.py. Without it the hand-built ORT campus is used.
@@ -50,6 +51,8 @@ var game: Node
 ## The choosing screen of the hairdresser and the clothes shop, and the look to
 ## go back to when nothing is taken.
 var shop: Control
+## The map of the whole world, and what the game shows under it is not drawn.
+var world_map: Control
 var _look_before := {}
 ## What each shop's button says.
 const SHOP_BUTTON := {"hair": "תספורת", "discs": "דיסקים", "clothes": "בגדים"}
@@ -156,6 +159,13 @@ func _ready() -> void:
 	if talk:
 		controls.voice_muted = talk.muted
 	controls.voice_pressed.connect(toggle_voice)
+	world_map = WorldMap.new()
+	world_map.name = "WorldMap"
+	layer.add_child(world_map)
+	controls.map = world_map
+	controls.map_asked.connect(open_map)
+	world_map.closed.connect(_map_closed)
+	world_map.chosen.connect(travel)
 	shop = ShopPanel.new()
 	shop.name = "Shop"
 	layer.add_child(shop)
@@ -306,6 +316,51 @@ func act() -> void:
 		talk.say(_listener, player.global_position)
 	else:
 		toggle_car()
+
+
+## The game waits while the map is open, and only the map is drawn: that is what
+## keeps the zoom smooth on a phone.
+func open_map() -> void:
+	if talk:
+		talk.stop()
+	controls.open_map()
+	controls.visible = false
+	get_tree().paused = true
+	get_viewport().disable_3d = true
+	_tell_page_of_map(true)
+
+
+func _map_closed() -> void:
+	get_viewport().disable_3d = false
+	get_tree().paused = false
+	controls.visible = true
+	_tell_page_of_map(false)
+
+
+## The radio's buttons are part of the page and would cover the map's.
+func _tell_page_of_map(open: bool) -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.kbRadio && window.kbRadio.underMap && window.kbRadio.underMap(%s)" % ("true" if open else "false"))
+	_dock_music("match" if open or football.active or match_ball.active else "")
+
+
+## Carried to another neighbourhood, in the vehicle if there is one. `area` is
+## an entry of WorldMap.AREAS.
+func travel(area: Dictionary) -> void:
+	if football.active or match_ball.active or player.is_down() or not _jack.is_empty():
+		world_map.say("אפשר לשגר אחרי שמסיימים את מה שקורה עכשיו")
+		return
+	world_map.close()
+	var body: Node3D = car if driving else player
+	body.velocity = Vector3.ZERO
+	body.global_position = area.get("road", area.arrive) if driving else area.arrive
+	body.rotation.y = area.get("road_yaw", area.yaw) if driving else area.yaw
+	body.reset_physics_interpolation()
+	if driving:
+		car.spin = 0.0
+		player.global_position = car.global_position
+	camera_rig.yaw = body.rotation.y
+	camera_rig.snap_to(body, body.rotation.y)
 
 
 func toggle_voice() -> void:
