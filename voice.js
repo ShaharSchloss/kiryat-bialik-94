@@ -58,12 +58,18 @@
     return out.map(function (s) { return s.trim(); }).filter(Boolean);
   }
 
-  function utter(text, voice, pitch) {
+  // Music from the disc shop goes down while someone speaks.
+  function duck(on, ms) {
+    if (window.kbDiscs) window.kbDiscs.duck(on, ms);
+  }
+
+  function utter(text, voice, pitch, last) {
     var u = new SpeechSynthesisUtterance(text);
     u.lang = 'he-IL';
     if (voice) u.voice = voice;
     u.pitch = pitch;
     u.rate = 0.92;
+    if (last) u.onend = u.onerror = function () { duck(false); };
     synth.speak(u);
   }
 
@@ -80,7 +86,9 @@
     hush();
     var start = function () {
       pending = 0;
-      sentences(text).forEach(function (s) { utter(s, voice, p); });
+      duck(true, 2500 + text.length * 130);
+      var parts = sentences(text);
+      parts.forEach(function (s, i) { utter(s, voice, p, i === parts.length - 1); });
     };
     // Chrome may swallow speech queued in the same instant as a cancel.
     pending = window.setTimeout(start, 60);
@@ -90,6 +98,7 @@
   function hush() {
     if (pending) { window.clearTimeout(pending); pending = 0; }
     synth.cancel();
+    duck(false);
   }
 
   // Phones allow speech only after it was first started from a real tap, and the

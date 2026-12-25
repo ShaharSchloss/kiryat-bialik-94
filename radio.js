@@ -22,11 +22,13 @@
   var tuned = {};   // vehicle number -> station chosen in it
   var box = null;
   var text = null;
+  var held = false;     // music from the disc shop is on (web/discs.js)
+  var letGo = null;
 
   function isFile() { return station === STATIONS.length; }
 
   function sync() {
-    if (driving && !document.hidden) {
+    if (driving && !held && !document.hidden) {
       var p = audio.play();
       if (p) p.catch(function () {}); // blocked: the next tap retries
     } else {
@@ -46,11 +48,21 @@
     var src = isFile() ? objectUrl : STATIONS[station].src;
     if (audio.getAttribute('src') !== src) audio.src = src;
     else seek();
+    if (held) {
+      // "Disc - to the radio", short enough to stay clear of the player
+      label('\u266b \u05d3\u05d9\u05e1\u05e7 \u00b7 \u05dc\u05e8\u05d3\u05d9\u05d5');
+      sync();
+      return;
+    }
     label('\u25c0 ' + (isFile() ? '\u266a ' + fileName : STATIONS[station].name) + ' \u25b6');
     sync();
   }
 
   function next() {
+    if (held) {
+      if (letGo) letGo();
+      return;
+    }
     var count = STATIONS.length + (objectUrl ? 1 : 0);
     tune((station + 1) % count);
     tuned[vehicle] = station;
@@ -80,6 +92,7 @@
 
   function useFile(file) {
     if (objectUrl) URL.revokeObjectURL(objectUrl);
+    if (held && letGo) letGo();
     objectUrl = URL.createObjectURL(file);
     fileName = file.name;
     tune(STATIONS.length);
@@ -137,6 +150,12 @@
   else document.addEventListener('DOMContentLoaded', build);
 
   window.kbRadio = {
+    hold: function (on, release) {
+      letGo = on ? release : null;
+      if (held === !!on) return;
+      held = !!on;
+      tune(station);
+    },
     setDriving: function (value, number) {
       driving = !!value;
       if (box) box.style.display = driving ? 'flex' : 'none';
