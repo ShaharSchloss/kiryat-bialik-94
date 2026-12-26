@@ -82,7 +82,7 @@ var _surfaces: Array[ShaderMaterial] = []
 ## Non-empty while building an interior: its meshes are only drawn from nearby.
 var _zone := ""
 var _colliders := {}
-var _unit_box: ArrayMesh
+var _unit_box: Mesh
 var _rng := RandomNumberGenerator.new()
 var _hood: RefCounted
 var _sabinia: RefCounted
@@ -296,10 +296,7 @@ func _solid(shape: Shape3D, xform: Transform3D, layer: int) -> void:
 ## Box centred at `pos`, turned `yaw` around Y. layer 0 = visual only.
 func _b(size: Vector3, pos: Vector3, mat: String, layer := 0, yaw := 0.0) -> void:
 	if _unit_box == null:
-		var box := BoxMesh.new()
-		_unit_box = ArrayMesh.new()
-		_unit_box.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, box.get_mesh_arrays())
-		_unit_box = Geo.plain(_unit_box)
+		_unit_box = Geo.plain(BoxMesh.new())
 	var basis := Basis(Vector3.UP, yaw)
 	_add_mesh(_unit_box, Transform3D(basis * Basis.from_scale(size), pos), mat)
 	if layer > 0:

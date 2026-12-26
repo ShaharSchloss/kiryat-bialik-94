@@ -2,6 +2,8 @@ extends RefCounted
 ## Small mesh helpers. Godot front faces wind clockwise; `tri` sorts that out
 ## from the normal you give it.
 
+const RamMesh := preload("res://scripts/ram_mesh.gd")
+
 
 static func tri(st: SurfaceTool, p: Array, n: Array, uv: Array) -> void:
 	var order := [0, 1, 2]
@@ -31,13 +33,11 @@ static func card(st: SurfaceTool, centre: Vector3, right: Vector3, up: Vector3, 
 		[a, Vector2(b.x, a.y), b, Vector2(a.x, b.y)])
 
 
-## The mesh without an index buffer. A SurfaceTool that mixes indexed and
-## plain geometry silently drops the plain part, so everything goes in plain.
-static func plain(mesh: Mesh) -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.create_from(mesh, 0)
-	st.deindex()
-	return st.commit()
+## The shape without an index buffer, to be appended (not drawn). A SurfaceTool
+## that mixes indexed and plain geometry silently drops the plain part, so
+## everything goes in plain.
+static func plain(mesh: PrimitiveMesh) -> Mesh:
+	return RamMesh.of(mesh)
 
 
 static func tool() -> SurfaceTool:

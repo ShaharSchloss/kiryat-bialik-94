@@ -12,7 +12,7 @@ static func _tool(parts: Dictionary, key: String) -> SurfaceTool:
 	return parts[key]
 
 
-static func _put(parts: Dictionary, key: String, mesh: Mesh, xform: Transform3D) -> void:
+static func _put(parts: Dictionary, key: String, mesh: PrimitiveMesh, xform: Transform3D) -> void:
 	_tool(parts, key).append_from(Geo.plain(mesh), 0, xform)
 
 

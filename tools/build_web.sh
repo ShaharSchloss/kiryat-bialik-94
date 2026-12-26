@@ -10,6 +10,7 @@ mkdir -p build/web
 sed "s/@VERSION@/$(git rev-parse --short HEAD 2>/dev/null || echo unknown)/" web/build_here.js > build/web/build_here.js
 "$GODOT" --headless --path game --import
 "$GODOT" --headless --path game --export-release Web "$PWD/build/web/index.html"
-cp web/radio.js web/voice.js web/discs.js web/radio*.mp3 build/web/
+cp web/keep.js web/radio.js web/voice.js web/discs.js web/radio*.mp3 build/web/
 cp -r web/voices build/web/
+python3 tools/split_pack.py build/web
 touch build/web/.nojekyll
