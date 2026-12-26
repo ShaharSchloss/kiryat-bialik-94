@@ -4,6 +4,7 @@ extends RefCounted
 
 const Campus := preload("res://scripts/campus_builder.gd")
 const Hood := preload("res://scripts/neighbourhood.gd")
+const Sabinia := preload("res://scripts/sabinia.gd")
 
 ## When nothing better is known.
 const SOMEWHERE := "קריית ביאליק"
@@ -23,6 +24,8 @@ const SHOP_NAMES := {"hair": "המספרה", "discs": "חנות הדיסקים",
 
 
 static func of(at: Vector3) -> String:
+	if Sabinia.near(at):
+		return Sabinia.place(at)
 	var spot := Vector2(at.x, at.z)
 	for building in Campus.INSIDE:
 		var box: AABB = Campus.INSIDE[building].box

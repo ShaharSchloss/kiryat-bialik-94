@@ -2,7 +2,7 @@ extends SceneTree
 const CampusBuilder := preload("res://scripts/campus_builder.gd")
 ## Smoke test: drives the game with synthetic touches and saves screenshots.
 ## Run: godot --path game -s tests/smoke.gd -- <output_dir> [parts...]
-## With part names (school, voices, hood, build, map, duel, streets, shops, crashes, rides, football)
+## With part names (school, voices, hood, build, map, duel, streets, shops, crashes, rides, football, sabinia)
 ## only those run, so that several can run side by side.
 
 var out := "/tmp/shots"
@@ -123,9 +123,114 @@ func _run() -> void:
 		await _taking_rides()
 	if _wanted("football"):
 		await _five_a_side()
+	if _wanted("sabinia"):
+		await _sabinia()
 
 	print("FAILURES: %d" % failures)
 	quit(1 if failures > 0 else 0)
+
+
+const Sabinia := preload("res://scripts/sabinia.gd")
+
+## Points of the centre's own frame, as the route to walk.
+func _there(points: Array) -> Array:
+	return points.map(func(p: Vector2) -> Vector3: return Sabinia.FRAME * Vector3(p.x, 0, p.y))
+
+
+## The jump to Sabinia, a walk round it, up both flights of stairs, a drive, and
+## home again.
+func _sabinia() -> void:
+	var player: CharacterBody3D = main.player
+	var streets: Node3D = main.streets
+	var map: Control = main.world_map
+	var home := player.global_position
+	streets.pause(false)
+	await _frames(10)
+	await _tap_at(main.controls._radar_center())
+	await _tap_map("jump")
+	await _shot("90_jump")
+	await _tap_at(map._spot_of(map.areas[2]))
+	await _frames(30)
+	_check("the jump lands by the plaza", not map.is_open() and player.global_position.distance_to(Sabinia.ARRIVE) < 1.5)
+	_check("the map knows the place", map.area_at(map.GAME * Vector2(player.global_position.x, player.global_position.z)).name == "סביניה")
+	var truly := Vector2((35.088393 - 35.07) * 111320.0 * cos(deg_to_rad(32.83)), -(32.834626 - 32.8085) * 111320.0)
+	_check("it lies where the real one does", (map.GAME * Sabinia.flat(Vector2.ZERO)).distance_to(truly) < 1.0)
+	_check("people came along and the traffic did not", streets.away and not streets.cars[0].node.visible
+		and streets.walkers.all(func(w: Dictionary) -> bool: return Sabinia.near(w.person.root.position)))
+	await _shot("91_arrived")
+	var before: Array = streets.walkers.map(func(w: Dictionary) -> Vector3: return w.person.root.position)
+	for i in _ticks(240):
+		await physics_frame
+	var strolling := 0
+	for i in before.size():
+		if (streets.walkers[i].person.root.position as Vector3).distance_to(before[i]) > 1.0:
+			strolling += 1
+	_check("passers-by stroll there (%d of 10)" % strolling, strolling >= 4)
+	var stuck: Array = streets.walkers.filter(func(w: Dictionary) -> bool:
+		return not streets._clear(Vector2(w.person.root.position.x, w.person.root.position.z)))
+	_check("nobody walks through a wall (%d)" % stuck.size(), stuck.is_empty())
+	for pair in Sabinia.JOINED:  # all along the paths, in case nobody is there now
+		for k in 21:
+			var spot: Vector2 = Sabinia.flat(Sabinia.WALK[pair[0]].lerp(Sabinia.WALK[pair[1]], k / 20.0))
+			if not streets._clear(spot):
+				_check("the path %s is open at %d" % [pair, k], false)
+				break
+
+	# Across the plaza to the stairs, up one flight, round, and up the other.
+	await _walk_route(_there([Vector2(39.8, -6), Vector2(39.8, 6.0), Vector2(31.5, 6.9), Vector2(28.9, 6.9), Vector2(28.9, 9.6), Vector2(33, 9.6), Vector2(37.6, 9.6)]))
+	_check("the first flight leads to the terrace (%.2f m)" % player.global_position.y, absf(player.global_position.y - 3.7) < 0.15)
+	_check("the form has a name for it", PlaceName.of(player.global_position).contains("המדרגות"))
+	await _walk_route(_there([Vector2(37.6, 12), Vector2(28.8, 12), Vector2(28.8, 9.6), Vector2(33, 9.6), Vector2(37.6, 9.6)]))
+	_check("the second one to the gallery (%.2f m)" % player.global_position.y, absf(player.global_position.y - 7.2) < 0.15)
+	main.camera_rig.yaw = Sabinia.YAW + 0.9
+	await _shot("92_gallery")
+	await _walk_route(_there([Vector2(37.6, 12), Vector2(29.0, 12)]), 240)
+	_check("and nobody falls off it (%.2f m)" % player.global_position.y, player.global_position.y > 7.0)
+
+	# Through the building to the back, and out along the colonnade.
+	player.global_position = Sabinia.FRAME * Vector3(8, 0.2, -15)
+	player.reset_physics_interpolation()
+	await _walk_route(_there([Vector2(8, 15), Vector2(8, -10.8), Vector2(-26, -10.8)]))
+	var here := Sabinia.local(player.global_position)
+	_check("the passage and the colonnade are open (%.1f, %.1f)" % [here.x, here.z], here.distance_to(Vector3(-26, 0, -10.8)) < 1.5)
+	await _shot("93_colonnade")
+	await _walk_route(_there([Vector2(-34, -14), Vector2(-60, -40)]), 400)
+	here = Sabinia.local(player.global_position)
+	_check("the street ends the walk (%.1f)" % here.z, here.z > -37.6 and here.y > -0.1)
+
+	# A parked car, along Keren HaYesod.
+	var index := -1
+	for i in main.vehicles.parked.size():
+		if main.vehicles.parked[i].spec.get("id", 0) == 60:
+			index = i
+	player.global_position = main.vehicles.parked[index].pos + Sabinia.FRAME.basis * Vector3(1.6, 0.2, 0)
+	player.reset_physics_interpolation()
+	await _frames(10)
+	main.act()
+	await _frames(20)
+	_check("a parked car can be taken", main.driving)
+	main.reset_car()
+	await _frames(5)
+	_check("a stuck car goes back to the lane", absf(Sabinia.local(main.car.global_position).z + 27.0) < 0.5)
+	var from: Vector3 = main.car.global_position
+	_touch(0, Vector2(200, main.controls.size.y - 200), true)
+	_drag(0, Vector2(200, main.controls.size.y - 340), Vector2(0, -140))
+	await _frames(150)
+	_check("it drives along the street (%.0f m)" % from.distance_to(main.car.global_position), from.distance_to(main.car.global_position) > 10.0)
+	await _shot("94_driving")
+	_touch(0, Vector2(200, main.controls.size.y - 340), false)
+
+	# Home, in the car, and the traffic with it.
+	main.travel(map.areas[0])
+	await _frames(20)
+	_check("and home again, where the traffic is", main.car.global_position.distance_to(map.areas[0].road) < 4.0
+		and not streets.away and streets.cars[0].node.visible)
+	await _shot("95_home")
+	main.act()
+	await _frames(20)
+	streets.pause(true)
+	player.global_position = home
+	player.reset_physics_interpolation()
 
 
 ## A line with a recording plays it, and the face speaks until it is over.

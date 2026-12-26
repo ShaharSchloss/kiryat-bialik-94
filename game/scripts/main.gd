@@ -17,6 +17,7 @@ const StreetLife := preload("res://scripts/street_life.gd")
 const Impacts := preload("res://scripts/impacts.gd")
 const Football := preload("res://scripts/football.gd")
 const Hood := preload("res://scripts/neighbourhood.gd")
+const Sabinia := preload("res://scripts/sabinia.gd")
 const Wardrobe := preload("res://scripts/wardrobe.gd")
 const WorldMap := preload("res://scripts/world_map.gd")
 const PlaceName := preload("res://scripts/place_name.gd")
@@ -397,6 +398,7 @@ func travel(area: Dictionary) -> void:
 		player.global_position = car.global_position
 	camera_rig.yaw = body.rotation.y
 	camera_rig.snap_to(body, body.rotation.y)
+	controls.arrived(area.name if area.name == "סביניה" else "ניר עם, קריית ביאליק")
 
 
 func toggle_voice() -> void:
@@ -781,7 +783,11 @@ func _physics_process(delta: float) -> void:
 	var body: Node3D = car if driving else player
 	controls.set_view(body.global_position, body.rotation.y, camera_rig.yaw)
 	if not on_map:
-		world.set_street_shadows(body.global_position.z > 40.0)
+		var away := Sabinia.near(body.global_position)
+		world.set_street_shadows(body.global_position.z > 40.0 and not away)
+		if away != streets.away:
+			world.set_sun(away)
+			streets.settle(away)
 		streets.car = car
 	var target := -2 if driving else _target()
 	var two: bool = car.two_wheels() if driving or target == -1 else (target >= 0 and vehicles.parked[target].spec.kind != "car")

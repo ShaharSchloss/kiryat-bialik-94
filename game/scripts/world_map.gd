@@ -12,6 +12,7 @@ signal closed
 signal chosen(area: Dictionary)
 
 const DATA := "res://map/world.bin"
+const Sabinia := preload("res://scripts/sabinia.gd")
 const CREDIT := "© OpenStreetMap contributors"
 
 enum {NONE, OUTSIDE, FULL}
@@ -23,7 +24,8 @@ const AREAS := [
 	{"name": "ביאליק דרום", "at": Vector2(790, 640), "far": Vector2(1520, 520), "state": FULL, "rank": 0,
 		"arrive": Vector3(-19.5, 0.2, 27.5), "road": Vector3(-15.0, 0.1, 33.7), "yaw": 0.0, "road_yaw": PI * 0.5},
 	{"name": "ביאליק הוותיקה", "at": Vector2(1330, 2200), "state": NONE, "rank": 1},
-	{"name": "סביניה", "at": Vector2(1800, 2950), "state": NONE, "rank": 1},
+	{"name": "סביניה", "at": Vector2(1800, 2950), "state": OUTSIDE, "rank": 1,
+		"arrive": Sabinia.ARRIVE, "road": Sabinia.ROAD, "yaw": Sabinia.ARRIVE_YAW, "road_yaw": Sabinia.ROAD_YAW},
 	{"name": "אפק", "at": Vector2(2310, 4400), "state": NONE, "rank": 1},
 	{"name": "צור שלום", "at": Vector2(2480, 5130), "state": NONE, "rank": 1},
 	{"name": "אזור התעשייה", "at": Vector2(2640, 6200), "state": NONE, "rank": 1},

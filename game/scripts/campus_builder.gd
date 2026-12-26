@@ -42,6 +42,7 @@ const INSIDE := {
 }
 const Hood := preload("res://scripts/neighbourhood.gd")
 const Basketball := preload("res://scripts/basketball.gd")
+const Sabinia := preload("res://scripts/sabinia.gd")
 const PITCH := Vector2.ZERO
 const FIELD := Transform3D(Basis(Vector3(0, 0, -1), Vector3.UP, Vector3(1, 0, 0)), Vector3(-88.0, 0, -127.0))
 const PITCH_S := 28.5
@@ -84,10 +85,13 @@ var _colliders := {}
 var _unit_box: ArrayMesh
 var _rng := RandomNumberGenerator.new()
 var _hood: RefCounted
+var _sabinia: RefCounted
 ## The house blocks across Nir Am, whose shadows are only drawn out among them.
 var _street_blocks: Array[MeshInstance3D] = []
 var _street_shadows := false
 var _flags: Array[MeshInstance3D] = []
+var _sun: DirectionalLight3D
+const SUN_YAW := 38.0
 
 
 func build() -> void:
@@ -115,7 +119,9 @@ func build() -> void:
 	_surroundings()
 	_dressing()
 	_commit()
-	_bake_ground_shade()
+	_bake_ground_shade(Rect2(-200.0, -200.0, 320.0, 688.0), _surfaces)
+	var ground := Sabinia.FRAME * AABB(Vector3(-86, 0, -40), Vector3(174, 1, 104))
+	_bake_ground_shade(Rect2(ground.position.x, ground.position.z, ground.size.x, ground.size.z), _sabinia.surfaces)
 	_bounds_walls()
 
 
@@ -241,7 +247,8 @@ func _daylight() -> void:
 			env.adjustment_saturation = 1.06
 			env.adjustment_contrast = 1.10
 		elif child is DirectionalLight3D:
-			child.rotation = Vector3(deg_to_rad(-46.0), deg_to_rad(38.0), 0)
+			_sun = child
+			child.rotation = Vector3(deg_to_rad(-46.0), deg_to_rad(SUN_YAW), 0)
 			child.light_color = Color(1.0, 0.965, 0.89)
 			child.light_energy = 1.28
 			# One shadow pass instead of two: far fewer draw calls on phones.
@@ -250,6 +257,13 @@ func _daylight() -> void:
 
 
 # ---------------------------------------------------------------- batching
+
+## Some parts are laid out in a frame of their own and moved as a whole.
+func _frame_of(zone: String) -> Transform3D:
+	if zone.begins_with("field|"):
+		return FIELD
+	return Sabinia.FRAME if zone.begins_with("sab") else Transform3D.IDENTITY
+
 
 func _tool(mat: String) -> SurfaceTool:
 	var key := _zone + mat
@@ -265,8 +279,7 @@ func _add_mesh(mesh: Mesh, xform: Transform3D, mat: String) -> void:
 
 
 func _solid(shape: Shape3D, xform: Transform3D, layer: int) -> void:
-	if _zone == "field|":
-		xform = FIELD * xform
+	xform = _frame_of(_zone) * xform
 	if not _colliders.has(layer):
 		var body := StaticBody3D.new()
 		body.name = "Solid%d" % layer
@@ -369,8 +382,7 @@ func _commit() -> void:
 		mi.material_override = _mats[(mat as String).get_slice("|", (mat as String).get_slice_count("|") - 1)]
 		mi.name = "Batch_" + (mat as String).replace("|", "_")
 		# "field|" is only split off so it is skipped when looking the other way.
-		if (mat as String).begins_with("field|"):
-			mi.transform = FIELD
+		mi.transform = _frame_of(mat)
 		if (mat as String).begins_with("hood"):
 			# The streets come in bands, dropped once the haze has taken them.
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -379,6 +391,10 @@ func _commit() -> void:
 			elif not (mat as String).begins_with("hoodfar"):
 				mi.visibility_range_end = 260.0
 				_street_blocks.append(mi)
+		elif (mat as String).begins_with("sab"):
+			# Only the buildings themselves throw shadows, not every window bar.
+			if not (mat as String).begins_with("sab|"):
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		elif "|" in (mat as String) and not (mat as String).begins_with("field|") \
 				and not (mat as String).begins_with("shell"):
 			mi.visibility_range_end = 45.0
@@ -418,6 +434,13 @@ func set_inside(building: String) -> void:
 		_left_out.append(node)
 
 
+## Sabinia has the sun over the street, as in the afternoon: from where it stands
+## over the school its tower would keep the whole plaza in the shade.
+func set_sun(in_sabinia: bool) -> void:
+	_sun.rotation.y = Sabinia.YAW + deg_to_rad(-154.0) if in_sabinia else deg_to_rad(SUN_YAW)
+	_sun.reset_physics_interpolation()
+
+
 ## A shadow pass over the house blocks is only worth its cost from among them.
 func set_street_shadows(on: bool) -> void:
 	if on == _street_shadows:
@@ -431,8 +454,7 @@ func set_street_shadows(on: bool) -> void:
 
 ## Darkening where things stand on the ground, painted once into a top-down map
 ## from the solid shapes. It costs one texture read per pixel at run time.
-func _bake_ground_shade() -> void:
-	var area := Rect2(-200.0, -200.0, 320.0, 688.0)
+func _bake_ground_shade(area: Rect2, surfaces: Array[ShaderMaterial]) -> void:
 	var cell := 0.4
 	var w := int(area.size.x / cell)
 	var h := int(area.size.y / cell)
@@ -482,7 +504,7 @@ func _bake_ground_shade() -> void:
 						map[j * w + i] = value
 	var image := Image.create_from_data(w, h, false, Image.FORMAT_R8, map)
 	var texture := ImageTexture.create_from_image(image)
-	for m in _surfaces:
+	for m in surfaces:
 		m.set_shader_parameter("ao_tex", texture)
 		m.set_shader_parameter("ao_rect", Vector4(area.position.x, area.position.y, w * cell, h * cell))
 
@@ -1203,6 +1225,10 @@ func _offices() -> void:
 func _label(text: String, pos: Vector3, yaw: float, height_m: float, color := Color.WHITE) -> void:
 	super(text, pos, yaw, height_m, color)
 	var label := get_child(get_child_count() - 1) as Label3D
+	label.transform = _frame_of(_zone) * label.transform
+	if _zone.begins_with("sab"):
+		label.visibility_range_end = clampf(height_m * 85.0, 24.0, 140.0)
+		return
 	label.visibility_range_end = 16.0 if _zone != "" and not _zone.begins_with("hood") else maxf(height_m * 110.0, 24.0)
 
 
@@ -1709,12 +1735,15 @@ func _surroundings() -> void:
 	_power_lines()
 	_hood = Hood.new(self)
 	_hood.build()
+	_sabinia = Sabinia.new(self, _hood)
+	_sabinia.build()
 
 
 ## Invisible walls: the campus and the sports ground south-west of it; the
 ## neighbourhood builds its own. [x0, x1, z0, z1]
 func _bounds_walls() -> void:
 	_hood.walls()
+	_sabinia.walls()
 	for wall in [[72.5, 72.5, -52.0, 29.3], [72.5, 89.5, 29.3, 29.3], [0.0, 72.5, -52.0, -52.0],
 			[0.0, 0.0, -195.0, -52.0], [-125.0, 0.0, -195.0, -195.0], [-125.0, -125.0, -195.0, -52.0],
 			[-138.0, -125.0, -52.0, -52.0]]:

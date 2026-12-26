@@ -12,6 +12,7 @@ const CarMesh := preload("res://scripts/car_mesh.gd")
 const Animals := preload("res://scripts/animals.gd")
 const Geo := preload("res://scripts/geo.gd")
 const Dents := preload("res://scripts/dents.gd")
+const Sabinia := preload("res://scripts/sabinia.gd")
 
 const CARS := 7
 const RIDERS := 5
@@ -60,6 +61,12 @@ var happened := ""
 
 var _rng := RandomNumberGenerator.new()
 var _links := {}  # node -> neighbouring nodes
+## Where people stroll just now: the streets, or the paths of another place.
+var _nodes := NODES
+var _edges := EDGES
+var _aside := 4.95  # from the middle of the road to the pavement
+## In Sabinia there are people but, so far, no traffic.
+var away := false
 var _holders := {}  # junction -> the vehicle crossing it
 var _time := 0.0
 var _next_event := 14.0
@@ -70,11 +77,7 @@ var _sounds := {}
 
 func _ready() -> void:
 	_rng.seed = 77
-	for edge in EDGES:
-		for i in 2:
-			if not _links.has(edge[i]):
-				_links[edge[i]] = []
-			_links[edge[i]].append(edge[1 - i])
+	_link_up()
 	for name in ["horn", "bark", "meow"]:
 		var path := "res://sounds/%s.wav" % name
 		if ResourceLoader.exists(path):
@@ -89,6 +92,40 @@ func _ready() -> void:
 		animals.append(_make_animal("cat", i))
 	animals.append(_make_animal("dog", 0))
 	_place_all()
+
+
+func _link_up() -> void:
+	_links.clear()
+	for edge in _edges:
+		for i in 2:
+			if not _links.has(edge[i]):
+				_links[edge[i]] = []
+			_links[edge[i]].append(edge[1 - i])
+
+
+## The player is in Sabinia, or back in the streets round the school: the same
+## passers-by and animals live wherever that is, and the traffic only here.
+func settle(in_sabinia: bool) -> void:
+	if in_sabinia == away or not is_physics_processing():
+		return
+	away = in_sabinia
+	var there := Sabinia.stroll()
+	_nodes = there.nodes if away else NODES
+	_edges = there.edges if away else EDGES
+	_aside = 0.5 if away else 4.95
+	_link_up()
+	for mover in cars + riders:
+		(mover.node.get_child(0) as CollisionShape3D).disabled = away
+		(mover.node as Node3D).visible = not away
+		_release(mover)
+	for walker in walkers:
+		walker.mate = null
+		_respawn_walker(walker)
+	for animal in animals:
+		_respawn_animal(animal)
+	if not away:
+		for mover in cars + riders:
+			_respawn_mover(mover)
 
 
 ## Where a new game starts: already busy, but nothing on top of the player.
@@ -152,6 +189,8 @@ func pause(on: bool) -> void:
 
 ## The closest point of a lane to `from`, for putting a stuck car back.
 func nearest_lane(from: Vector3) -> Dictionary:
+	if Sabinia.near(from):
+		return Sabinia.lane(from)
 	var here := Vector2(from.x, from.z)
 	var best := {}
 	var gap := 60.0
@@ -172,8 +211,8 @@ func _lane_offset(a: String, b: String) -> float:
 
 ## Start and end of the right-hand lane from junction `a` to junction `b`.
 func _lane(a: String, b: String, offset: float) -> Array:
-	var from: Vector2 = NODES[a]
-	var to: Vector2 = NODES[b]
+	var from: Vector2 = _nodes[a]
+	var to: Vector2 = _nodes[b]
 	var way := (to - from).normalized()
 	var right := Vector2(-way.y, way.x)
 	return [from + right * offset, to + right * offset]
@@ -192,10 +231,10 @@ func _spot(far_enough: float, not_beyond := FAR * 0.8) -> Dictionary:
 	var focus := _focus()
 	var best := {}
 	for attempt in 60:
-		var edge: Array = EDGES[_rng.randi() % EDGES.size()]
+		var edge: Array = _edges[_rng.randi() % _edges.size()]
 		var ends := [edge[0], edge[1]] if _rng.randf() < 0.5 else [edge[1], edge[0]]
 		var along := _rng.randf_range(0.1, 0.9)
-		var at: Vector2 = (NODES[ends[0]] as Vector2).lerp(NODES[ends[1]], along)
+		var at: Vector2 = (_nodes[ends[0]] as Vector2).lerp(_nodes[ends[1]], along)
 		var gap := at.distance_to(focus)
 		best = {"from": ends[0], "to": ends[1], "along": along, "at": at}
 		if gap > far_enough and gap < not_beyond:
@@ -474,13 +513,13 @@ func _make_walker(index: int) -> Dictionary:
 
 ## The pavement of the road from `a` to `b`, on the given side.
 func _walk_line(a: String, b: String, side: float) -> Array:
-	var front: bool = NODES[a].y == 33.5 and NODES[b].y == 33.5
+	var front: bool = _nodes[a].y == 33.5 and _nodes[b].y == 33.5
 	if front:  # the two pavements of Nir Am are not evenly spaced
 		var from: Vector2 = NODES[a]
 		var to: Vector2 = NODES[b]
 		var z := 39.3 if side > 0.0 else 27.2
 		return [Vector2(from.x, z), Vector2(to.x, z)]
-	return _lane(a, b, side * 4.95)  # clear of cars parked on the kerb
+	return _lane(a, b, side * _aside)  # clear of cars parked on the kerb
 
 
 func _respawn_walker(walker: Dictionary) -> void:
@@ -695,7 +734,7 @@ func _physics_process(delta: float) -> void:
 	_time += delta
 	var focus := _focus()
 	_look_around()
-	for mover in cars + riders:
+	for mover in cars + riders if not away else []:
 		if _flat(mover.node).distance_to(focus) > FAR:
 			_respawn_mover(mover)
 		_drive(mover, delta)
@@ -727,7 +766,7 @@ func _physics_process(delta: float) -> void:
 func nearest_takeable(from: Vector3) -> Array:
 	var best = null
 	var score := 1.0
-	if not is_physics_processing():
+	if away or not is_physics_processing():
 		return [best, score]
 	for mover in cars + riders:
 		if mover.kind == "bicycle" or mover.get("off", false):

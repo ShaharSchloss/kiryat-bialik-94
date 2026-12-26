@@ -6,6 +6,8 @@ uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, r
 uniform sampler2D macro_tex : filter_linear_mipmap, repeat_enable;
 uniform sampler2D ao_tex : filter_linear, repeat_disable, hint_default_black;
 uniform vec4 ao_rect = vec4(0.0, 0.0, 1.0, 1.0); // x0, z0, width, depth
+// Which way x runs, for a place that does not lie square to the world.
+uniform vec2 axis = vec2(1.0, 0.0);
 uniform float tile = 4.0;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform vec3 glow : source_color = vec3(0.0);
@@ -14,15 +16,19 @@ uniform float rough = 0.95;
 
 varying vec3 wpos;
 varying vec3 wnormal;
+varying vec2 flat_pos;
 
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	wnormal = normalize(mat3(MODEL_MATRIX) * NORMAL);
+	vec3 n = normalize(mat3(MODEL_MATRIX) * NORMAL);
+	vec2 across = vec2(-axis.y, axis.x);
+	flat_pos = vec2(dot(wpos.xz, axis), dot(wpos.xz, across));
+	wnormal = vec3(dot(n.xz, axis), n.y, dot(n.xz, across));
 }
 
 void fragment() {
 	bool flat_face = abs(wnormal.y) > 0.5;
-	vec2 uv = flat_face ? wpos.xz : vec2(abs(wnormal.x) > abs(wnormal.z) ? wpos.z : wpos.x, -wpos.y);
+	vec2 uv = flat_face ? flat_pos : vec2(abs(wnormal.x) > abs(wnormal.z) ? flat_pos.y : flat_pos.x, -wpos.y);
 	vec3 col = texture(albedo_tex, uv / tile).rgb * tint;
 	float patches = texture(macro_tex, uv * 0.047).r - 0.35;
 	float broad = texture(macro_tex, uv * 0.011 + vec2(0.37)).r - 0.35;

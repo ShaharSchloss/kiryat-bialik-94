@@ -53,6 +53,7 @@ var _player_heading := 0.0
 var _camera_yaw := 0.0
 var _clock := 7.0 * 60.0 + 55.0
 var _area_time := 6.0
+var _area_name := "ניר עם, קריית ביאליק"
 
 var _stick_finger := -1
 var _stick_origin := Vector2.ZERO
@@ -189,6 +190,12 @@ func set_duel(on: bool, meter := -1.0, sweet := 0.5) -> void:
 	_duel = on
 	_meter = meter
 	_sweet = sweet
+
+
+## Shows the name of the place somebody was just carried to.
+func arrived(place: String) -> void:
+	_area_name = place
+	_area_time = 6.0
 
 
 ## Lets go of everything, as when another screen takes the touches over.
@@ -422,7 +429,7 @@ func _draw() -> void:
 		int(26 * _ui()), Color(0.75, 0.73, 0.70) if voice_muted else Color(0.98, 0.93, 0.80))
 	# (where a shop's button stands there is no room for the name)
 	if _area_time > 0.0 and _extra.is_empty():
-		_right("ניר עם, קריית ביאליק", Vector2(size.x - 30.0, size.y - 250.0), 34,
+		_right(_area_name, Vector2(size.x - 30.0, size.y - 250.0), 34,
 			Color(1.0, 0.95, 0.85, minf(_area_time, 1.0)))
 	if size.y > size.x:
 		_centered("מומלץ לסובב את הטלפון לרוחב", Vector2(size.x * 0.5, RADAR_RADIUS * _ui() * 2.0 + 80.0), 40)
@@ -547,7 +554,7 @@ func _shapes_mesh(zoom: float, paint: Callable) -> ArrayMesh:
 	if not court.is_empty():
 		fill.call(corners.call(court), Color(0.24, 0.50, 0.40))
 	for r in blocks:
-		var shape: PackedVector2Array = corners.call(r)
+		var shape: PackedVector2Array = r if r is PackedVector2Array else corners.call(r)
 		fill.call(shape, paint.call((shape[0] + shape[2]) * 0.5))
 		for k in 4:
 			line.call(shape[k], shape[(k + 1) % 4], 2.0 / zoom, Color(0.1, 0.1, 0.1, 0.9))
