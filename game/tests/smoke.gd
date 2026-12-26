@@ -187,6 +187,18 @@ func _sabinia() -> void:
 	await _walk_route(_there([Vector2(37.6, 12), Vector2(29.0, 12)]), 240)
 	_check("and nobody falls off it (%.2f m)" % player.global_position.y, player.global_position.y > 7.0)
 
+	# The row in the rear parking: up its outside stairs and along the gallery.
+	player.global_position = Sabinia.FRAME * Vector3(-30.7, 0.2, 18.65)
+	player.reset_physics_interpolation()
+	await _walk_route(_there([Vector2(-28.0, 21.0), Vector2(-20.0, 21.0), Vector2(2.0, 21.2)]))
+	_check("the outside stairs lead along the row behind (%.2f m)" % player.global_position.y,
+		absf(player.global_position.y - Sabinia.ROW_FLOOR) < 0.15 and Sabinia.local(player.global_position).x > 1.0)
+	# The remembered shops, each before the spot it was placed from.
+	for shop in [["עולם הספורט", Vector2(48.8, 27.05)], ["סמי בורקס", Vector2(-27.7, -6.9)], ["פישר", Vector2(-27.7, 1.3)]]:
+		var there: Vector3 = Sabinia.FRAME * Vector3(shop[1].x, 2.6, shop[1].y)
+		_check("%s is where it was remembered" % shop[0], main.world.get_children().any(func(n: Node) -> bool:
+			return n is Label3D and n.text == shop[0] and n.global_position.distance_to(there) < 2.4))
+
 	# Through the building to the back, and out along the colonnade.
 	player.global_position = Sabinia.FRAME * Vector3(8, 0.2, -15)
 	player.reset_physics_interpolation()

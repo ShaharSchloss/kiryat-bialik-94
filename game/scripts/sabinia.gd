@@ -9,7 +9,8 @@ extends RefCounted
 ## https://www.openstreetmap.org/copyright
 ## It is today's map: which of the houses around stood in 1994 was not checked.
 ## Heights, openings and details are ESTIMATES, and the design is our own.
-## No dated picture from the 1990s was found. The shops are invented.
+## No dated picture from the 1990s was found. The shops are invented, but for
+## those in REMEMBERED, which stand where somebody who was there placed them.
 ##
 ## Everything here is laid out in the centre's own frame: x runs along Keren
 ## HaYesod to the north, z away from the street to the east, and 0,0 is the
@@ -38,6 +39,10 @@ const NORTH := Rect2(48.8, -8.0, 17.6, 38.3)
 const BACK := Rect2(11.2, 37.3, 40.9, 13.6)
 const SOUTH := Rect2(-71.0, 3.9, 36.1, 52.4)
 const SOUTH_TOWER := Rect2(-65.0, 30.5, 23.0, 21.9)
+## Two floors behind the long building, with stairs outside: remembered, and not
+## on the map of today. Its exact place and size are a guess.
+const ROW := Rect2(-26.0, 22.0, 30.0, 9.0)
+const ROW_FLOOR := 3.4
 const REAR_PARKING := Rect2(-27.8, 16.0, 35.2, 41.0)
 ## The way through the long building, two bays wide. That it went right through
 ## to the back is a guess.
@@ -85,11 +90,15 @@ const JOINED := [["south", "corner"], ["corner", "arcade_s"], ["arcade_s", "pass
 	["arcade_n", "plaza_w"], ["plaza_w", "plaza"], ["plaza", "plaza_e"], ["plaza_e", "back"], ["back", "behind"],
 	["behind", "passage"], ["plaza_w", "tower"], ["tower", "north"], ["arcade_s", "south_shop"], ["south_shop", "alley"]]
 
-## Invented, all of them, until somebody remembers what was where.
+## The shops somebody remembered, with the colour of the board (a guess) and
+## what stands in the window.
+const REMEMBERED := {"עולם הספורט": ["club_red", "balls"], "סמי בורקס": ["club_yellow", "trays"],
+	"פישר": ["club_blue", "clothes"]}
+## The rest are invented, until somebody remembers what was where.
 const ARCADE_SHOPS := ["מכבסה", "צעצועים", "ספרים ועיתונים", "כלי בית", "בדים", "חשמל", "פרחים", "מאפייה",
 	"", "", "אופטיקה", "גלידה", "צילום", "קפה"]
 const PLAZA_SHOPS := ["מספרה", "סנדלרייה", "ירקות ופירות", ""]
-const TOWER_SHOPS := ["בנק", "מתנות", "תיווך", "נעליים", "מסגרות", "שעונים"]
+const TOWER_SHOPS := ["בנק", "מתנות", "תיווך", "נעליים", "מסגרות", "עולם הספורט"]
 const BACK_SHOPS := ["מכולת", "תפירה", "תיקוני טלוויזיה", "קונדיטוריה", "", "חומרי ניקוי", "אביזרי רכב", ""]
 
 const Geo := preload("res://scripts/geo.gd")
@@ -141,6 +150,8 @@ static func place(at: Vector3) -> String:
 		return "שדרת העמודים במרכז סביניה"
 	if spot.y > 52.6 and spot.x > -20.0:
 		return "רחוב הארזים, ליד מרכז סביניה"
+	if ROW.grow(2.5).has_point(spot):
+		return "הבניין בחניה האחורית של מרכז סביניה"
 	if REAR_PARKING.grow(4.0).has_point(spot) and spot.x < 8.0:
 		return "החניה האחורית של מרכז סביניה"
 	if spot.x > 27.0 and spot.x < 49.0:
@@ -168,6 +179,7 @@ func build() -> void:
 	_tower(NORTH, 7.4, 12)
 	_north_base()
 	_back_building()
+	_rear_row()
 	_south_building()
 	_plaza()
 	_parking()
@@ -199,6 +211,7 @@ func _materials() -> void:
 	_surface("s_soil", "dry_ground", 8.0, Color(1.0, 0.96, 0.88), 1.0, 1.0)
 	_surface("s_lawn", "turf", 3.4, Color(0.80, 0.86, 0.60), 1.0)
 	w._mats["s_pink"] = w._flat(Color(0.62, 0.53, 0.48), 0.95)
+	w._mats["s_pastry"] = w._flat(Color(0.78, 0.52, 0.20), 0.9)
 	w._mats["s_dark"] = w._flat(Color(0.10, 0.10, 0.11), 0.9)
 	w._mats["s_shade"] = w._flat(Color(0.30, 0.29, 0.27), 0.95)
 	w._mats["s_shutter"] = w._flat(Color(0.62, 0.63, 0.62), 0.7, 0.3)
@@ -267,16 +280,60 @@ func _front(at: Vector3, yaw: float, wide: float, name: String, index: int) -> v
 	box.call(Vector3(half * 2.0, 0.07, 0.1), Vector3(0, 2.28, 0.06), "frame")
 	box.call(Vector3(0.05, 0.3, 0.06), Vector3(door - signf(door) * 0.32, 1.1, 0.1), "car_chrome")
 	# Something in the window.
+	var known: Array = REMEMBERED.get(name, ["", ""])
+	_window_goods(known[1], box, at, basis, pane, half)
 	var goods := ["club_red", "club_yellow", "frame", "club_blue", "club_green", "flower", "awning", "terracotta"]
-	for k in 5:
+	for k in 5 if known[1] == "" else 0:
 		var x := pane - (half - 0.5) + 0.3 + k * (half * 2.0 - 1.6) / 4.0
 		var tall := 0.25 + 0.12 * ((k * 3 + index) % 4)
 		box.call(Vector3(0.32, tall, 0.03), Vector3(x, 0.55 + tall * 0.5, 0.065), goods[(k * 3 + index * 5) % goods.size()])
 	var boards := ["sign_dark", "awning", "club_red", "club_green", "frame"]
-	var board: String = boards[(index * 3) % boards.size()]
+	var board: String = known[0] if known[0] != "" else boards[(index * 3) % boards.size()]
 	box.call(Vector3(half * 2.0 - 0.1, 0.48, 0.09), Vector3(0, 2.58, 0.10), board)
-	w._label(name, at + basis * Vector3(0, 2.58, 0.16), yaw, 0.32, Color(0.12, 0.12, 0.2) if board == "frame" else Color(1, 0.97, 0.88))
+	w._label(name, at + basis * Vector3(0, 2.58, 0.16), yaw, 0.32, Color(0.12, 0.12, 0.2) if board in ["frame", "club_yellow"] else Color(1, 0.97, 0.88))
 	_solid_again()
+
+
+## The windows of the remembered shops: balls, trays of pastry or clothes.
+func _window_goods(kind: String, box: Callable, at: Vector3, basis: Basis, pane: float, half: float) -> void:
+	var wide := half * 2.0 - 1.3
+	var left := pane - wide * 0.5
+	match kind:
+		"balls":
+			var ball := SphereMesh.new()
+			ball.radius = 0.13
+			ball.height = 0.26
+			ball.radial_segments = 10
+			ball.rings = 5
+			for row in 2:
+				box.call(Vector3(wide, 0.04, 0.12), Vector3(pane, 0.62 + row * 0.62, 0.1), "frame")
+				for k in 6:
+					var mat: String = ["terracotta", "frame", "club_yellow", "club_blue"][(k + row * 2) % 4]
+					w._add_mesh(Geo.plain(ball), Transform3D(Basis(), at + basis * Vector3(left + (k + 0.5) * wide / 6.0, 0.77 + row * 0.62, 0.12)), mat)
+			for k in 3:  # shirts with a number, no club's
+				_shirt(box, left + (k + 0.5) * wide / 3.0, 1.98, ["club_green", "club_red", "club_blue"][k])
+				box.call(Vector3(0.07, 0.17, 0.02), Vector3(left + (k + 0.5) * wide / 3.0, 1.96, 0.10), "frame")
+		"trays":
+			for row in 3:
+				box.call(Vector3(wide, 0.05, 0.16), Vector3(pane, 0.66 + row * 0.42, 0.11), "car_chrome")
+				for k in 9:
+					box.call(Vector3(0.17, 0.09, 0.13), Vector3(left + (k + 0.5) * wide / 9.0, 0.73 + row * 0.42, 0.12),
+						"terracotta" if (k + row) % 3 == 0 else "s_pastry")
+		"clothes":
+			box.call(Vector3(wide, 0.03, 0.03), Vector3(pane, 2.05, 0.08), "car_chrome")
+			var cloth := ["frame", "awning", "club_red", "s_pink", "club_green", "sign_dark"]
+			for k in 5:
+				var x := left + (k + 0.5) * wide / 5.0
+				_shirt(box, x, 1.78, cloth[k])
+				for side in [-0.07, 0.07]:  # trousers or a skirt under it
+					box.call(Vector3(0.12 if k % 2 == 0 else 0.15, 0.62 if k % 2 == 0 else 0.4, 0.03),
+						Vector3(x + side, 1.2 if k % 2 == 0 else 1.31, 0.07), cloth[(k + 3) % cloth.size()])
+
+
+func _shirt(box: Callable, x: float, y: float, mat: String) -> void:
+	box.call(Vector3(0.28, 0.42, 0.04), Vector3(x, y, 0.08), mat)
+	for side in [-0.19, 0.19]:
+		box.call(Vector3(0.11, 0.17, 0.04), Vector3(x + side, y + 0.12, 0.08), mat)
 
 
 ## A canopy slab with a deep concrete edge.
@@ -315,7 +372,7 @@ func _long_building() -> void:
 	_fronts_z(ARCADE_WALL, 7.8, x1, 1.0, PLAZA_SHOPS, 3)
 	# And the south end, facing the small square.
 	_canopy(x0 - 2.2, x0, ARCADE_WALL, 10.0)
-	_fronts_z(ARCADE_WALL, 9.0, x0, -1.0, ["כלי עבודה", "", "ממתקים", "מוכר הגרעינים"], 5)
+	_fronts_z(ARCADE_WALL, 9.0, x0, -1.0, ["סמי בורקס", "", "פישר", "מוכר הגרעינים"], 5)
 	_fine()
 	# Posts under the two side canopies, and a door on the terrace.
 	for z in [-6.0, 0.0, 5.6]:
@@ -512,7 +569,7 @@ func _north_base() -> void:
 		for x in [x0 + 0.5, x1 - 0.5]:
 			w._span(x - 0.25, x + 0.25, CANOPY_TOP, 7.1, z - 0.4, z + 0.4, "s_concrete")
 	_fronts_z(z0 + 0.5, z1 - 0.5, x0, -1.0, TOWER_SHOPS)
-	_fronts_x(x0 + 0.5, x1 - 0.5, z0, -1.0, ["קופת חיסכון", "", "ספורט"], 7)
+	_fronts_x(x0 + 0.5, x1 - 0.5, z0, -1.0, ["קופת חיסכון", "", "משקפיים"], 7)
 	_fine()
 	# The railing of the open floor.
 	for x in [x0 - 1.9, x1 + 1.1]:
@@ -559,6 +616,47 @@ func _back_building() -> void:
 			_window(Vector3(x, y, z1), 0.0, 1.4 if i % 2 else 0.8, 1.0)
 	for i in 6:
 		w._b(Vector3(1.5, 0.9, 0.9), Vector3(x0 + 4.0 + i * 6.6, 11.1, 44.0), "frame")
+	_solid_again()
+
+
+## The row in the rear parking, in the manner of the long building opposite: a
+## closed ground floor, and an open gallery above that the stairs lead to.
+func _rear_row() -> void:
+	var x0 := ROW.position.x
+	var x1 := ROW.end.x
+	var z0 := ROW.position.y
+	var z1 := ROW.end.y
+	var top := ROW_FLOOR * 2.0 + 0.3
+	var head := x0 + 5.8
+	var edge := z0 - 1.7
+	w._span(x0, x1, 0, top, z0, z1, "s_wall", 1)
+	w._span(x0 - 0.2, x1 + 0.2, top, top + 0.35, z0 - 1.9, z1 + 0.2, "s_concrete", 1)
+	w._span(x0 - 1.4, x1 + 0.6, 0.0, 0.045, z0 - 2.6, z1 + 0.8, "s_pavers")
+	# The flight takes the first stretch of the strip the gallery runs along.
+	_flight(x0, head, edge, z0 - 0.2, 0.0, ROW_FLOOR)
+	w._span(head, x1, ROW_FLOOR - 0.3, ROW_FLOOR, edge - 0.2, z0, "s_concrete", 1)
+	_parapet(Vector2(head + 0.1, edge - 0.1), Vector2(x1 - 0.1, edge - 0.1), ROW_FLOOR)
+	_parapet(Vector2(x1 - 0.1, edge - 0.1), Vector2(x1 - 0.1, z0), ROW_FLOOR)
+	for i in 6:
+		var x := head + 0.2 + i * (x1 - head - 0.4) / 5.0
+		w._span(x - 0.14, x + 0.14, 0, ROW_FLOOR - 0.3, edge - 0.15, edge + 0.13, "s_fin", 1)
+		w._span(x - 0.1, x + 0.1, ROW_FLOOR + 0.8, top, edge - 0.15, edge + 0.05, "s_fin", w.FENCE_LAYER)
+	_fronts_x(head + 0.6, x1 - 0.3, z0, -1.0, ["", "", "", "", "", ""])
+	_fine()
+	for i in 6:
+		var x := head + 2.0 + i * 3.9
+		w._b(Vector3(1.1, 2.2, 0.05), Vector3(x - 0.9, ROW_FLOOR + 1.1, z0 - 0.02), "frame")
+		w._b(Vector3(0.95, 2.1, 0.08), Vector3(x - 0.9, ROW_FLOOR + 1.05, z0 - 0.03), "int_door")
+		_window(Vector3(x + 0.7, ROW_FLOOR + 1.6, z0), PI, 1.3, 1.0)
+	for i in 7:
+		var x := x0 + 2.4 + i * 4.2
+		_window(Vector3(x, ROW_FLOOR + 1.7, z1), 0.0, 1.6, 0.9)
+		_window(Vector3(x, 1.9, z1), 0.0, 1.2, 0.7)
+	for z in [z0 + 2.6, z0 + 6.4]:
+		_window(Vector3(x0, ROW_FLOOR + 1.7, z), -PI * 0.5, 1.6, 0.9)
+		_window(Vector3(x1, ROW_FLOOR + 1.7, z), PI * 0.5, 1.6, 0.9)
+	for i in 3:
+		w._b(Vector3(1.4, 0.8, 0.9), Vector3(x0 + 6.0 + i * 9.0, top + 0.75, z0 + 5.0), "frame")
 	_solid_again()
 
 
@@ -699,7 +797,7 @@ func _parking() -> void:
 	for i in [0, 2, 3, 6, 9]:
 		_car(id, Vector3(rear.position.x + 2.9 + i * 2.7, 0, 43.3), 0.0 if i % 2 else PI)
 		id += 1
-	for spot in [[-24.0, 20.5], [-4.0, 20.3]]:
+	for spot in [[-24.0, 34.5], [-4.0, 34.3]]:
 		w._b(Vector3(1.7, 1.2, 1.1), Vector3(spot[0], 0.65, spot[1]), "teal", 1)
 	_solid_again()
 
@@ -806,7 +904,7 @@ static func _outline(r: Rect2) -> PackedVector2Array:
 func _map_data() -> void:
 	for road in [Rect2(-84, -33, 170, 8), Rect2(74.8, -25, 6.4, 86), Rect2(-20, 52.8, 95, 5.6), Rect2(-73, -23.6, 143, 7.4), REAR_PARKING]:
 		w.map_roads.append(_outline(road))
-	for house in [LONG, NORTH, BACK, SOUTH, Rect2(28.4, 13.4, 8.6, 5.2)]:
+	for house in [LONG, NORTH, BACK, SOUTH, ROW, Rect2(28.4, 13.4, 8.6, 5.2)]:
 		w.map_blocks.append(_outline(house))
 	for label in [["הרחבה", 41.0, 8.0], ["הבניין הארוך", -8.0, 0.0], ["סופרמרקט", -53.0, 8.0], ["חניה", -10.0, -20.0],
 			["קרן היסוד", 0.0, -29.0], ["השקדים", 78.0, 20.0]]:
