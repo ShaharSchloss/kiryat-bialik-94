@@ -386,9 +386,11 @@
     var apple = disc && disc.service === 'apple';
     var wide = Math.round(Math.max(apple ? 260 : 200, Math.min(356, w * 0.24)));
     var tall = 200;
-    var left = 250 * ui + 6, top = 8;
+    // The "build here" button stands beside the radar when there is a form.
+    var form = window.kbBuild && window.kbBuild.ready();
+    var left = (form ? 390 : 250) * ui + 6, top = 8;
     if (up) { left = 8; top = 250 * ui + 10; }
-    else if (top + tall > h - 330 * ui) left = 344 * ui + 6;
+    else if (top + tall > h - 330 * ui) left = Math.max(left, 344 * ui + 6);
     if (place === 'match' && !up) left = 8;
     if (place === 'match' && up) top = 8;
     if (place === 'shop') { left = 4; top = up ? 4 : h - tall - 4; }
@@ -443,6 +445,13 @@
     open: function () { open(); },
     // 'match' and 'shop' leave other parts of the screen free.
     dock: function (where) { place = where || ''; settle(); },
+    // Something else covers the game: the player must not be covered, so it waits.
+    cover: function (on) {
+      if (on) { resume = sounding; if (tube && sounding) tube.pauseVideo(); }
+      if (box) box.style.display = on ? 'none' : 'flex';
+      if (chip) chip.style.display = on ? 'none' : '';
+      if (!on) { if (tube && resume) tube.playVideo(); resume = false; }
+    },
     // Lower under a conversation, for at most `ms`.
     duck: function (on, ms) {
       window.clearTimeout(quietTimer);

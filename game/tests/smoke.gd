@@ -2,7 +2,7 @@ extends SceneTree
 const CampusBuilder := preload("res://scripts/campus_builder.gd")
 ## Smoke test: drives the game with synthetic touches and saves screenshots.
 ## Run: godot --path game -s tests/smoke.gd -- <output_dir> [parts...]
-## With part names (school, hood, map, duel, streets, shops, crashes, rides, football)
+## With part names (school, hood, build, map, duel, streets, shops, crashes, rides, football)
 ## only those run, so that several can run side by side.
 
 var out := "/tmp/shots"
@@ -105,6 +105,8 @@ func _run() -> void:
 		await _school(player, car, size)
 	if _wanted("hood"):
 		await _neighbourhood()
+	if _wanted("build"):
+		await _build_here()
 	if _wanted("map"):
 		await _world_map()
 	if _wanted("duel"):
@@ -738,6 +740,60 @@ func _tap_at(at: Vector2) -> void:
 func _tap_map(button: String) -> void:
 	await _tap_at((main.world_map.buttons()[button] as Rect2).get_center())
 	await create_timer(0.6).timeout
+
+
+const PlaceName := preload("res://scripts/place_name.gd")
+
+## The button for the friends' form: where it stands, when it is there, and what
+## the game calls the places it is pressed in.
+func _build_here() -> void:
+	var controls: Control = main.controls
+	var asked := [0]
+	controls.build_asked.connect(func() -> void: asked[0] += 1)
+	await _tap_at(controls._build_center())
+	_check("without a form there is no button", asked[0] == 0 and not controls.can_build)
+	controls.let_go()
+	main.has_form = true
+	await _frames(5)
+	await _shot("70_build_here")
+	for shape in [Vector2i(1280, 720), Vector2i(915, 412), Vector2i(1024, 768), Vector2i(412, 915)]:
+		root.size = shape
+		await _frames(5)
+		var u: float = controls._ui()
+		var at: Vector2 = controls._build_center()
+		var reach: float = controls.BUILD_RADIUS * u
+		var clear: bool = at.distance_to(controls._radar_center()) > reach + controls.RADAR_RADIUS * u + 8.0 \
+			and at.distance_to(controls._stick_rest()) > reach + controls.STICK_RADIUS * u + 20.0 \
+			and at.distance_to(controls._sprint_center()) > reach + controls.BUTTON_RADIUS * u + 20.0 \
+			and not controls._voice_rect().grow(reach).has_point(at)
+		_check("the button is clear of the other controls at %s" % shape, clear)
+		await _shot("71_build_%dx%d" % [shape.x, shape.y])
+		var before: int = asked[0]
+		await _tap_at(controls._build_center())
+		_check("a tap on it asks for the form, once", asked[0] == before + 1 and not controls._map_open)
+	root.size = Vector2i(1280, 720)
+	await _frames(5)
+	var here: int = asked[0]
+	_touch(3, controls._build_center(), true)
+	_touch(3, controls.size * 0.5, false)
+	await _frames(5)
+	_check("sliding off the button asks for nothing", asked[0] == here)
+	main.match_ball.start(main.player)
+	await _frames(5)
+	_check("no button during a match", not controls.can_build)
+	main.match_ball.stop()
+	controls.set_duel(false)
+	for spot in [["החצר", -6.0, 0.0, 4.0], ["השער הראשי", -19.5, 0.0, 24.0], ["בניין 200, קומה א", 27.0, 3.4, -5.0],
+			["הממ״ד", 27.0, -3.0, -25.0], ["בית התלמיד", -24.0, 0.0, -10.0], ["מגרש הכדורסל", -23.0, 0.0, -113.0],
+			["מגרש הכדורגל", -88.0, 0.0, -127.0], ["מסלול הריצה, ליד הטריבונה", -62.0, 0.0, -127.0],
+			["ליד הטריבונה", -48.0, 2.0, -127.0], ["רחוב ניר עם", -34.0, 0.0, 33.5], ["רחוב הגליל", 81.0, 0.0, 240.0],
+			["רחוב הגליל, ליד פינת כרמל", 79.0, 0.0, 104.0], ["רחוב חרמון", -1.5, 0.0, 180.0], ["סמטת כנען", -29.5, 0.0, 180.0],
+			["קיוסק הקזינו", 29.0, 0.0, 57.0], ["חנות הדיסקים", 24.2, 0.0, 58.0], ["קריית ביאליק", 900.0, 0.0, 900.0]]:
+		var said: String = PlaceName.of(Vector3(spot[1], spot[2], spot[3]))
+		_check("%s is called %s" % [spot[0], said], said.contains(spot[0]))
+	var sent: Dictionary = main.spot()
+	_check("the form gets place, position and view: %s" % sent, sent.pos.split(",").size() == 3 and sent.view.split(",").size() == 3)
+	main.has_form = false
 
 
 ## The map of the whole world: zoom, "I am here", what a tap says, the jump.

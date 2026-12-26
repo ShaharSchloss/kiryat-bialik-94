@@ -19,6 +19,7 @@ const Football := preload("res://scripts/football.gd")
 const Hood := preload("res://scripts/neighbourhood.gd")
 const Wardrobe := preload("res://scripts/wardrobe.gd")
 const WorldMap := preload("res://scripts/world_map.gd")
+const PlaceName := preload("res://scripts/place_name.gd")
 const ShopPanel := preload("res://scripts/shop_panel.gd")
 
 ## Written by tools/osm_to_map.py. Without it the hand-built ORT campus is used.
@@ -54,6 +55,9 @@ var shop: Control
 ## The map of the whole world, and what the game shows under it is not drawn.
 var world_map: Control
 var _look_before := {}
+## The page has a friends' form to open (web/build_here.js). Tests set it.
+var has_form := false
+var _form_closed: JavaScriptObject  # kept, or the page could not call it
 ## What each shop's button says.
 const SHOP_BUTTON := {"hair": "תספורת", "discs": "דיסקים", "clothes": "בגדים"}
 ## The person the button would talk to, -1 when it would not.
@@ -164,6 +168,9 @@ func _ready() -> void:
 	layer.add_child(world_map)
 	controls.map = world_map
 	controls.map_asked.connect(open_map)
+	controls.build_asked.connect(ask_to_build)
+	if OS.has_feature("web") and not on_map:
+		has_form = bool(JavaScriptBridge.eval("!!(window.kbBuild && window.kbBuild.ready())"))
 	world_map.closed.connect(_map_closed)
 	world_map.chosen.connect(travel)
 	shop = ShopPanel.new()
@@ -342,6 +349,35 @@ func _tell_page_of_map(open: bool) -> void:
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval("window.kbRadio && window.kbRadio.underMap && window.kbRadio.underMap(%s)" % ("true" if open else "false"))
 	_dock_music("match" if open or football.active or match_ball.active else "")
+
+
+## Where the camera looks from, for the form: enough to stand there again
+## (tests/spot.gd). Position in metres; yaw and pitch in degrees, then the zoom.
+func spot() -> Dictionary:
+	var at := (car if driving else player).global_position as Vector3
+	return {"place": PlaceName.of(at), "pos": "%.1f,%.1f,%.1f" % [at.x, at.y, at.z],
+		"view": "%.0f,%.0f,%.2f" % [rad_to_deg(camera_rig.yaw), rad_to_deg(camera_rig.pitch), camera_rig.zoom]}
+
+
+## The friends' form opens in the page, over the game, which waits meanwhile.
+func ask_to_build() -> void:
+	if talk:
+		talk.stop()
+	controls.let_go()
+	if not OS.has_feature("web"):
+		return
+	get_tree().paused = true
+	get_viewport().disable_3d = true
+	if _form_closed == null:
+		_form_closed = JavaScriptBridge.create_callback(func(_args: Array) -> void: _back_from_form())
+	var here := spot()
+	JavaScriptBridge.get_interface("kbBuild").open(here.place, here.pos, here.view, _form_closed)
+
+
+func _back_from_form() -> void:
+	controls.let_go()
+	get_viewport().disable_3d = false
+	get_tree().paused = false
 
 
 ## Carried to another neighbourhood, in the vehicle if there is one. `area` is
@@ -715,6 +751,7 @@ func _is_free(spot: Vector3) -> bool:
 
 func _physics_process(delta: float) -> void:
 	var move: Vector2 = controls.move_vector()
+	controls.can_build = has_form and not football.active and not match_ball.active
 	if shop and not shop.kind.is_empty():
 		car.drive(0.0, 0.0, false, delta)
 		_in_shop(delta)

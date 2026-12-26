@@ -10,6 +10,8 @@ signal extra_pressed(name: String)
 signal voice_pressed
 ## The big map was asked for. main.gd opens it, since the game stops meanwhile.
 signal map_asked
+## "Build here": a friend asks for something to be built where they stand.
+signal build_asked
 signal look_dragged(relative: Vector2)
 ## Pinch or mouse wheel: above 1 moves the camera away, below 1 closer.
 signal zoomed(factor: float)
@@ -23,6 +25,7 @@ const PINCH_GRACE := 250
 const STICK_RADIUS := 132.0
 const BUTTON_RADIUS := 86.0
 const RADAR_RADIUS := 112.0
+const BUILD_RADIUS := 60.0
 
 ## True when the world comes from OpenStreetMap data: show the required credit.
 var on_map := false
@@ -74,6 +77,9 @@ var _power := 0.0
 ## One against one: a bigger main button, no radar over the court, and a bar
 ## that shows when to let go of a shot.
 var _duel := false
+## Whether the friends' form can be opened from here (main.gd says).
+var can_build := false
+var _build_finger := -1
 var _meter := -1.0
 var _sweet := 0.5
 ## Shown on the voice switch; main.gd keeps it in step with the saved choice.
@@ -142,6 +148,15 @@ func _radar_center() -> Vector2:
 	return Vector2(RADAR_RADIUS + 18.0, RADAR_RADIUS + 18.0) * _ui()
 
 
+## Beside the radar, away from both thumbs. web/discs.js keeps clear of it too.
+func _build_center() -> Vector2:
+	return Vector2(RADAR_RADIUS * 2.0 + 18.0 + 20.0 + BUILD_RADIUS, RADAR_RADIUS + 18.0) * _ui()
+
+
+func _on_build(pos: Vector2) -> bool:
+	return can_build and pos.distance_to(_build_center()) <= BUILD_RADIUS * _ui() * 1.1
+
+
 func set_view(at: Vector3, heading: float, camera_yaw: float) -> void:
 	_player_at = Vector2(at.x, at.z)
 	_player_heading = heading
@@ -178,6 +193,7 @@ func set_duel(on: bool, meter := -1.0, sweet := 0.5) -> void:
 
 ## Lets go of everything, as when another screen takes the touches over.
 func let_go() -> void:
+	_build_finger = -1
 	for index in [_stick_finger, _sprint_finger, _action_finger] + _free.keys():
 		_release(index)
 
@@ -235,6 +251,8 @@ func _input(event: InputEvent) -> void:
 				return
 			elif not places.is_empty() and not _duel and pos.distance_to(_radar_center()) <= RADAR_RADIUS * _ui():
 				map_asked.emit()
+			elif _on_build(pos):
+				_build_finger = event.index
 			elif _voice_rect().has_point(pos):
 				voice_pressed.emit()
 			elif not _match_label.is_empty() and _match_rect().has_point(pos):
@@ -250,6 +268,11 @@ func _input(event: InputEvent) -> void:
 				_sprint_finger = event.index
 			else:
 				_press_open(event.index, pos)
+		elif event.index == _build_finger:
+			# On letting go, so that the finger is not still down over the form.
+			_build_finger = -1
+			if _on_build(pos):
+				build_asked.emit()
 		else:
 			_release(event.index)
 	elif event is InputEventScreenDrag:
@@ -268,6 +291,9 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_M:
 		if not places.is_empty() and not _duel and not _map_open:
 			map_asked.emit()
+	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_B:
+		if can_build and not _map_open:
+			build_asked.emit()
 	elif event is InputEventKey and not event.echo and event.physical_keycode == KEY_E:
 		if event.pressed:
 			action_pressed.emit()
@@ -333,6 +359,7 @@ func _release(index: int) -> void:
 func _notification(what: int) -> void:
 	# A backgrounded tab never delivers the finger-up events.
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_build_finger = -1
 		for index in [_stick_finger, _sprint_finger, _action_finger] + _free.keys():
 			_release(index)
 
@@ -368,6 +395,8 @@ func _draw() -> void:
 		_centered(OSM_CREDIT, Vector2(size.x * 0.5, size.y - 14.0), 18)
 	if not _duel:
 		_radar(_radar_center(), RADAR_RADIUS * _ui())
+	if can_build:
+		_build_button()
 	_right("%02d:%02d" % [int(_clock / 60.0), int(_clock) % 60], Vector2(size.x - 24.0, 58.0), 46,
 		Color(0.98, 0.86, 0.45))
 	var voice := _voice_rect()
@@ -398,9 +427,14 @@ func _draw() -> void:
 	if size.y > size.x:
 		_centered("מומלץ לסובב את הטלפון לרוחב", Vector2(size.x * 0.5, RADAR_RADIUS * _ui() * 2.0 + 80.0), 40)
 	elif _help_time > 0.0:
-		_centered("אגודל שמאל: תנועה  ·  גרירה בצד ימין: מצלמה  ·  שתי אצבעות: זום  ·  נגיעה ברדאר: מפה", Vector2(size.x * 0.5, 66.0), 22)
+		if can_build:  # in two lines, between the button and the clock
+			var middle := (_build_center().x + BUILD_RADIUS + _voice_rect().position.x) * 0.5
+			_centered("אגודל שמאל: תנועה  ·  גרירה בצד ימין: מצלמה", Vector2(middle, 66.0), 22)
+			_centered("שתי אצבעות: זום  ·  נגיעה ברדאר: מפה", Vector2(middle, 96.0), 22)
+		else:
+			_centered("אגודל שמאל: תנועה  ·  גרירה בצד ימין: מצלמה  ·  שתי אצבעות: זום  ·  נגיעה ברדאר: מפה", Vector2(size.x * 0.5, 66.0), 22)
 	if not _score.is_empty():
-		_centered(_score, Vector2(size.x * 0.5, 74.0 if _duel else (66.0 if _help_time <= 0.0 else 100.0)), 40 if _duel else 30)
+		_centered(_score, Vector2(size.x * 0.5, 74.0 if _duel else (66.0 if _help_time <= 0.0 else 130.0)), 40 if _duel else 30)
 	if not _flash.is_empty():
 		if _duel:  # low, between the thumbs, so that it never hides the basket
 			var left := _stick_rest().x + STICK_RADIUS * _ui()
@@ -446,7 +480,8 @@ func _bubble() -> void:
 	# Kept on screen, clear of the radar and the clock.
 	var left := clampf(at.x - box.x * 0.5, 12.0, size.x - box.x - 12.0)
 	var top := clampf(at.y - box.y - 24.0, 126.0, size.y - box.y - 260.0 * scale)
-	if left < _radar_center().x + RADAR_RADIUS * scale + 8.0:
+	var taken := _build_center().x + BUILD_RADIUS * scale if can_build else _radar_center().x + RADAR_RADIUS * scale
+	if left < taken + 8.0:
 		top = maxf(top, _radar_center().y + RADAR_RADIUS * scale + 12.0)
 	var panel := StyleBoxFlat.new()
 	panel.bg_color = Color(0.07, 0.05, 0.06, 0.82)
@@ -599,6 +634,16 @@ func _button(center: Vector2, label: String, down: bool, across := BUTTON_RADIUS
 	draw_circle(center, radius, Color(0.95, 0.6, 0.2, 0.75 if down else 0.48))
 	draw_arc(center, radius, 0.0, TAU, 48, Color(1, 1, 1, 0.8), 4.0, true)
 	_centered(label, center + Vector2(0, 13 * _ui()), int(38 * _ui()))
+
+
+func _build_button() -> void:
+	var at := _build_center()
+	var radius := BUILD_RADIUS * _ui()
+	draw_circle(at, radius + 3.0, Color(0.05, 0.05, 0.05, 0.45))
+	draw_circle(at, radius, Color(0.07, 0.42, 0.41, 0.95) if _build_finger != -1 else Color(0.10, 0.54, 0.52, 0.92))
+	draw_arc(at, radius, 0.0, TAU, 48, Color(1, 1, 1, 0.9), 4.0, true)
+	_centered("בנו", at + Vector2(0, -4.0) * _ui(), int(30 * _ui()))
+	_centered("כאן", at + Vector2(0, 26.0) * _ui(), int(30 * _ui()))
 
 
 func _centered(text: String, at: Vector2, font_size: int, color := Color.WHITE) -> void:
