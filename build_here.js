@@ -5,7 +5,7 @@
   'use strict';
   // The form's address, https://tally.so/r/<id>. Empty: the button is not shown.
   var FORM = 'https://tally.so/r/OQ0qeA';
-  var VERSION = 'a9c5dc8';
+  var VERSION = 'fe7b1d2';
 
   var panel = null, frame = null, back = null, done = null;
 
