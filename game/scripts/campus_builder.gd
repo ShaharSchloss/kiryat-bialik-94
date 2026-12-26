@@ -1158,7 +1158,7 @@ func _offices() -> void:
 	_label("חדר מורים", Vector3(8.14, 2.65, -19.8), PI * 0.5, 0.28, Color(0.1, 0.2, 0.35))
 	_b(Vector3(2.9, 0.62, 0.05), Vector3(13.6, 1.75, -22.86), "sign_dark")
 	_label("משרד המנהל", Vector3(13.6, 1.9, -22.82), 0.0, 0.26)
-	_label("זאב פיינשטיין", Vector3(13.6, 1.6, -22.82), 0.0, 0.26)
+	_label("ז. פיינשטיין", Vector3(13.6, 1.6, -22.82), 0.0, 0.26)
 	# Teachers' room: a long table, chairs, lockers and a coffee corner.
 	_b(Vector3(2.0, 0.07, 7.0), Vector3(1.5, 0.76, -24.0), "wood")
 	for z in [-26.8, -24.0, -21.2]:
