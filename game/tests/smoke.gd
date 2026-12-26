@@ -190,7 +190,11 @@ func _sabinia() -> void:
 	# The row in the rear parking: up its outside stairs and along the gallery.
 	player.global_position = Sabinia.FRAME * Vector3(-30.7, 0.2, 18.65)
 	player.reset_physics_interpolation()
-	await _walk_route(_there([Vector2(-28.0, 21.0), Vector2(-20.0, 21.0), Vector2(2.0, 21.2)]))
+	await _walk_route(_there([Vector2(-29.1, 20.0), Vector2(-29.1, 25.9)]))
+	_check("half a floor up to the east (%.2f m)" % player.global_position.y, absf(player.global_position.y - Sabinia.ROW_FLOOR * 0.5) < 0.15)
+	await _walk_route(_there([Vector2(-27.0, 25.9), Vector2(-27.0, 20.9)]))
+	_check("and half a floor back to the west (%.2f m)" % player.global_position.y, absf(player.global_position.y - Sabinia.ROW_FLOOR) < 0.15)
+	await _walk_route(_there([Vector2(2.0, 21.2)]))
 	_check("the outside stairs lead along the row behind (%.2f m)" % player.global_position.y,
 		absf(player.global_position.y - Sabinia.ROW_FLOOR) < 0.15 and Sabinia.local(player.global_position).x > 1.0)
 	# The remembered shops, each before the spot it was placed from.

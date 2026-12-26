@@ -39,8 +39,10 @@ const NORTH := Rect2(48.8, -8.0, 17.6, 38.3)
 const BACK := Rect2(11.2, 37.3, 40.9, 13.6)
 const SOUTH := Rect2(-71.0, 3.9, 36.1, 52.4)
 const SOUTH_TOWER := Rect2(-65.0, 30.5, 23.0, 21.9)
-## Two floors behind the long building, with stairs outside: remembered, and not
-## on the map of today. Its exact place and size are a guess.
+## Two floors behind the long building, with shops on both sides of the way
+## between them, and stairs outside in two halves at the south end: up to the
+## east, and back up to the west. Remembered, and not on the map of today; the
+## exact place and the sizes are a guess.
 const ROW := Rect2(-26.0, 22.0, 30.0, 9.0)
 const ROW_FLOOR := 3.4
 const REAR_PARKING := Rect2(-27.8, 16.0, 35.2, 41.0)
@@ -99,6 +101,8 @@ const ARCADE_SHOPS := ["מכבסה", "צעצועים", "ספרים ועיתונ�
 	"", "", "אופטיקה", "גלידה", "צילום", "קפה"]
 const PLAZA_SHOPS := ["מספרה", "סנדלרייה", "ירקות ופירות", ""]
 const TOWER_SHOPS := ["בנק", "מתנות", "תיווך", "נעליים", "מסגרות", "עולם הספורט"]
+const LANE_SHOPS := ["תיקון נעליים", "", "הכול לתינוק", "ספרי לימוד", "", "מסגרות לתמונות", "רדיו וטייפ", ""]
+const ROW_SHOPS := ["חייט", "שטיחים", "", "פינת החיות", "מנעולן", "", "תיקון אופניים"]
 const BACK_SHOPS := ["מכולת", "תפירה", "תיקוני טלוויזיה", "קונדיטוריה", "", "חומרי ניקוי", "אביזרי רכב", ""]
 
 const Geo := preload("res://scripts/geo.gd")
@@ -150,7 +154,7 @@ static func place(at: Vector3) -> String:
 		return "שדרת העמודים במרכז סביניה"
 	if spot.y > 52.6 and spot.x > -20.0:
 		return "רחוב הארזים, ליד מרכז סביניה"
-	if ROW.grow(2.5).has_point(spot):
+	if ROW.grow_individual(4.5, 2.5, 1.0, 1.0).has_point(spot):
 		return "הבניין בחניה האחורית של מרכז סביניה"
 	if REAR_PARKING.grow(4.0).has_point(spot) and spot.x < 8.0:
 		return "החניה האחורית של מרכז סביניה"
@@ -384,17 +388,23 @@ func _long_building() -> void:
 	for z in [-7.0, -2.0, 3.0]:
 		_window(Vector3(x1, 8.4, z), PI * 0.5, 1.6, 0.8)
 		_window(Vector3(x0, 9.2, z), -PI * 0.5, 1.6, 0.6)
-	# The back: service doors, windows over them, pipes.
+	# The back, along the lane: shops under a ledge, then service doors.
+	_solid_again()
+	_fronts_x(x0 + 0.3, PASSAGE.x - 0.3, z1, 1.0, LANE_SHOPS, 4)
+	w._span(x0, PASSAGE.x, 2.95, 3.25, z1, z1 + 1.5, "s_concrete", 1)
+	_fine()
 	for i in BAYS:
 		var x := x0 + (i + 0.5) * bay
 		if x > PASSAGE.x and x < PASSAGE.y:
 			continue
-		if i % 3 == 0:
+		if x < PASSAGE.x:
+			pass
+		elif i % 3 == 0:
 			w._b(Vector3(1.2, 2.1, 0.07), Vector3(x, 1.05, z1 + 0.04), "s_shutter")
 		elif i % 3 == 1:
 			w._b(Vector3(0.9, 0.9, 0.5), Vector3(x, 0.45, z1 + 0.3), "wood", w.FENCE_LAYER)
 		_window(Vector3(x, 7.4, z1), 0.0, 1.9, 1.1)
-		if i % 4 == 2:
+		if i % 4 == 2 and x > PASSAGE.y:
 			w._cyl(0.06, UPPER_TO, Vector3(x + 1.6, UPPER_TO * 0.5, z1 + 0.09), "s_shade")
 	# On the roof: tanks, vents and masts.
 	for i in 5:
@@ -620,31 +630,29 @@ func _back_building() -> void:
 
 
 ## The row in the rear parking, in the manner of the long building opposite: a
-## closed ground floor, and an open gallery above that the stairs lead to.
+## shops below, and an open gallery above that the stairs lead to.
 func _rear_row() -> void:
 	var x0 := ROW.position.x
 	var x1 := ROW.end.x
 	var z0 := ROW.position.y
 	var z1 := ROW.end.y
 	var top := ROW_FLOOR * 2.0 + 0.3
-	var head := x0 + 5.8
 	var edge := z0 - 1.7
 	w._span(x0, x1, 0, top, z0, z1, "s_wall", 1)
 	w._span(x0 - 0.2, x1 + 0.2, top, top + 0.35, z0 - 1.9, z1 + 0.2, "s_concrete", 1)
-	w._span(x0 - 1.4, x1 + 0.6, 0.0, 0.045, z0 - 2.6, z1 + 0.8, "s_pavers")
-	# The flight takes the first stretch of the strip the gallery runs along.
-	_flight(x0, head, edge, z0 - 0.2, 0.0, ROW_FLOOR)
-	w._span(head, x1, ROW_FLOOR - 0.3, ROW_FLOOR, edge - 0.2, z0, "s_concrete", 1)
-	_parapet(Vector2(head + 0.1, edge - 0.1), Vector2(x1 - 0.1, edge - 0.1), ROW_FLOOR)
+	w._span(x0 - 2.0, x1 + 0.6, 0.0, 0.045, z0 - 2.6, z1 + 0.8, "s_pavers")
+	_two_halves(x0, edge)
+	w._span(x0, x1, ROW_FLOOR - 0.3, ROW_FLOOR, edge - 0.2, z0, "s_concrete", 1)
+	_parapet(Vector2(x0 + 0.1, edge - 0.1), Vector2(x1 - 0.1, edge - 0.1), ROW_FLOOR)
 	_parapet(Vector2(x1 - 0.1, edge - 0.1), Vector2(x1 - 0.1, z0), ROW_FLOOR)
-	for i in 6:
-		var x := head + 0.2 + i * (x1 - head - 0.4) / 5.0
+	for i in 8:
+		var x := x0 + 0.2 + i * (x1 - x0 - 0.4) / 7.0
 		w._span(x - 0.14, x + 0.14, 0, ROW_FLOOR - 0.3, edge - 0.15, edge + 0.13, "s_fin", 1)
 		w._span(x - 0.1, x + 0.1, ROW_FLOOR + 0.8, top, edge - 0.15, edge + 0.05, "s_fin", w.FENCE_LAYER)
-	_fronts_x(head + 0.6, x1 - 0.3, z0, -1.0, ["", "", "", "", "", ""])
+	_fronts_x(x0 + 0.3, x1 - 0.3, z0, -1.0, ROW_SHOPS, 6)
 	_fine()
-	for i in 6:
-		var x := head + 2.0 + i * 3.9
+	for i in 7:
+		var x := x0 + 2.4 + i * 4.2
 		w._b(Vector3(1.1, 2.2, 0.05), Vector3(x - 0.9, ROW_FLOOR + 1.1, z0 - 0.02), "frame")
 		w._b(Vector3(0.95, 2.1, 0.08), Vector3(x - 0.9, ROW_FLOOR + 1.05, z0 - 0.03), "int_door")
 		_window(Vector3(x + 0.7, ROW_FLOOR + 1.6, z0), PI, 1.3, 1.0)
@@ -658,6 +666,52 @@ func _rear_row() -> void:
 	for i in 3:
 		w._b(Vector3(1.4, 0.8, 0.9), Vector3(x0 + 6.0 + i * 9.0, top + 0.75, z0 + 5.0), "frame")
 	_solid_again()
+
+
+## Half a floor up to the east, a landing, and half a floor back to the west,
+## against the south wall of the row, whose gallery starts at the top.
+func _two_halves(wall: float, edge: float) -> void:
+	var half := ROW_FLOOR * 0.5
+	var foot := edge + 1.3
+	var turn := foot + 3.4
+	var back := turn + 1.9
+	var south := wall - 4.0
+	var mid := wall - 2.05
+	_half_flight(south, mid - 0.1, foot, turn, 0.0, half)
+	w._span(south - 0.2, wall, 0.0, half, turn, back, "s_concrete", 1)
+	_half_flight(mid + 0.1, wall, turn, foot, half, ROW_FLOOR)
+	w._span(mid - 0.1, wall, ROW_FLOOR - 0.3, ROW_FLOOR, edge - 0.2, foot, "s_concrete", 1)
+	w._span(mid - 0.05, mid + 0.25, 0, ROW_FLOOR - 0.3, edge - 0.15, edge + 0.13, "s_fin", 1)
+	_parapet(Vector2(south - 0.1, back - 0.1), Vector2(wall - 0.1, back - 0.1), half)
+	_parapet(Vector2(south - 0.1, turn), Vector2(south - 0.1, back - 0.1), half)
+	_parapet(Vector2(mid, edge - 0.1), Vector2(wall, edge - 0.1), ROW_FLOOR)
+	_parapet(Vector2(mid, edge - 0.1), Vector2(mid, foot), ROW_FLOOR)
+
+
+## Steps along z from `z0` to `z1`, either way, with a solid parapet at the side
+## of smaller x, and at the other side too when it starts from the ground.
+func _half_flight(x0: float, x1: float, z0: float, z1: float, base: float, top: float) -> void:
+	var steps := 10
+	var rise := (top - base) / steps
+	var tread := (z1 - z0) / steps
+	for i in steps:
+		var y := base + (i + 1) * rise
+		var a := z0 + i * tread
+		var b := a + tread * 1.02
+		w._span(x0, x1, maxf(y - rise - 0.25, 0.0), y, minf(a, b), maxf(a, b), "s_concrete")
+	var run := Vector2(absf(z1 - z0), top - base)
+	var tilt := Basis(Vector3.RIGHT, -signf(z1 - z0) * atan2(run.y, run.x))
+	var middle := Vector3((x0 + x1) * 0.5, (base + top) * 0.5, (z0 + z1) * 0.5)
+	var ramp := BoxShape3D.new()
+	ramp.size = Vector3(x1 - x0, 0.3, run.length())
+	w._solid(ramp, Transform3D(tilt, middle - tilt.y * 0.15), 1)
+	for x in [x0 - 0.1, x1 + 0.1] if base == 0.0 else [x0 - 0.1]:
+		var size := Vector3(0.16, 1.3, run.length() + 0.1)
+		var at := Vector3(x, middle.y + 0.42, middle.z)
+		w._add_mesh_box(size, tilt, at, "s_fin")
+		var side := BoxShape3D.new()
+		side.size = size
+		w._solid(side, Transform3D(tilt, at), w.FENCE_LAYER)
 
 
 ## The low south building, with the supermarket, and the tower standing on it.
@@ -791,7 +845,7 @@ func _parking() -> void:
 		id += 1
 	# At the back.
 	var rear := REAR_PARKING
-	w._span(rear.position.x, rear.end.x, 0.0, 0.035, rear.position.y + 1.5, rear.end.y, "s_asphalt")
+	w._span(rear.position.x, rear.end.x, 0.0, 0.035, ROW.end.y + 0.8, rear.end.y, "s_asphalt")
 	for i in 12:
 		w._span(rear.position.x + 1.5 + i * 2.7, rear.position.x + 1.6 + i * 2.7, 0.036, 0.042, 41.0, 45.6, "frame")
 	for i in [0, 2, 3, 6, 9]:
@@ -902,7 +956,7 @@ static func _outline(r: Rect2) -> PackedVector2Array:
 
 
 func _map_data() -> void:
-	for road in [Rect2(-84, -33, 170, 8), Rect2(74.8, -25, 6.4, 86), Rect2(-20, 52.8, 95, 5.6), Rect2(-73, -23.6, 143, 7.4), REAR_PARKING]:
+	for road in [Rect2(-84, -33, 170, 8), Rect2(74.8, -25, 6.4, 86), Rect2(-20, 52.8, 95, 5.6), Rect2(-73, -23.6, 143, 7.4), Rect2(-27.8, 31.8, 35.2, 25.2)]:
 		w.map_roads.append(_outline(road))
 	for house in [LONG, NORTH, BACK, SOUTH, ROW, Rect2(28.4, 13.4, 8.6, 5.2)]:
 		w.map_blocks.append(_outline(house))
