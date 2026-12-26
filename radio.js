@@ -14,6 +14,7 @@
   audio.loop = true;
   audio.preload = 'auto';
   var driving = false;
+  var mapOpen = false;  // the big map is up: keep playing, hide the buttons
   var unlocked = false;
   var objectUrl = null;
   var fileName = '';
@@ -144,7 +145,7 @@
     box.appendChild(pick);
     document.body.appendChild(box);
     tune(station);
-    box.style.display = driving ? 'flex' : 'none';
+    box.style.display = driving && !mapOpen ? 'flex' : 'none';
   }
   if (document.body) build();
   else document.addEventListener('DOMContentLoaded', build);
@@ -156,9 +157,13 @@
       held = !!on;
       tune(station);
     },
+    underMap: function (value) {
+      mapOpen = value;
+      if (box) box.style.display = driving && !mapOpen ? 'flex' : 'none';
+    },
     setDriving: function (value, number) {
       driving = !!value;
-      if (box) box.style.display = driving ? 'flex' : 'none';
+      if (box) box.style.display = driving && !mapOpen ? 'flex' : 'none';
       if (driving) {
         vehicle = number || 0;
         var wanted = tuned[vehicle] !== undefined ? tuned[vehicle] : vehicle % STATIONS.length;
