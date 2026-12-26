@@ -124,7 +124,15 @@
     clip.onerror = function () { if (state === 2 && mine === turn) hush(); else instead(); };
     clip.muted = false;
     clip.src = 'voices/' + id + '.mp3';
-    late = window.setTimeout(instead, LATE);
+    // Counted in small steps, so that a moment in which the whole page stands
+    // still (a busy phone) is not taken for a slow connection.
+    var left = LATE;
+    var wait = function () {
+      left -= 250;
+      if (left < 0) instead();
+      else late = window.setTimeout(wait, 250);
+    };
+    wait();
     var p = clip.play();
     if (p) p.catch(instead);
   }
