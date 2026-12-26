@@ -93,7 +93,7 @@ def prepare(name, source, text, folder, force):
         return "cannot be read, or silent"
     done = folder / f"done_{name}.mp3"
     run = ffmpeg("-i", source, "-map", "0:a:0", "-map_metadata", "-1", "-map_chapters", "-1",
-                 "-af", f"{TRIM},volume={LOUDNESS - level:.2f}dB,alimiter=limit=0.8:level=disabled",
+                 "-af", f"{TRIM},volume={LOUDNESS - level:.2f}dB,alimiter=limit=0.72:level=disabled",
                  "-ac", "1", "-ar", "24000", "-b:a", "64k", "-id3v2_version", "0",
                  "-write_id3v1", "0", "-fflags", "+bitexact", "-flags:a", "+bitexact", done)
     if run.returncode != 0:
